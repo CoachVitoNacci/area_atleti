@@ -468,7 +468,7 @@ function vOggi(){const r=S.r,today=iso(new Date()),mo=moodAll(),cur=mo[today];le
 function moodHist(mo,today){const ds=[];for(let i=6;i>=0;i--)ds.push(addDays(today,-i));if(!ds.some(d=>mo[d]!=null))return'';
  return'<div class="xs mu" style="margin-top:10px">Ultimi 7 giorni: '+ds.map(d=>mo[d]!=null?MOODS[+mo[d]][0]:'·').join(' ')+'</div>'}
 function evHTML(e){const cat=e.category||'WORKOUT',ic=cat==='WORKOUT'?tyIcon(e.type):(CAI[cat]||'📌'),meta=[fdur(e.moving_time),e.icu_training_load?`carico ${Math.round(e.icu_training_load)}`:'',e.distance?itn(e.distance/1000,1)+' km':''].filter(Boolean).join(' · ');
- return`<div class="ev"><div class="h"><div class="ic">${ic}</div><div style="flex:1"><div><b>${esc(e.name||'Allenamento')}</b></div><div class="xs mu">${esc(meta)}${cat!=='WORKOUT'?(meta?' · ':'')+esc(cat.replace('_',' ').toLowerCase()):''}</div>${e.description?`<details><summary>Dettagli</summary><pre>${esc(String(e.description).slice(0,900))}</pre></details>`:''}</div></div></div>`}
+ return`<div class="ev"><div class="h"><div class="ic">${ic}</div><div style="flex:1"><div><b>${esc(e.name||'Allenamento')}</b></div><div class="xs mu">${esc(meta)}${cat!=='WORKOUT'?(meta?' · ':'')+esc(/^RACE_/.test(cat)?'gara '+cat.slice(-1):cat.replace('_',' ').toLowerCase()):''}</div>${e.description?`<details><summary>Dettagli</summary><pre>${esc(String(e.description).slice(0,900))}</pre></details>`:''}</div></div></div>`}
 function vAllen(){const r=S.r,today=iso(new Date()),mon=mondayOf(today),sw=sumAct(r.ac,mon,today),d=repData(r);
  const K={all:[['Ore','ore',1],['Km','km',1],['Sedute','sedute',0],['Carico','carico',0]],run:[['Ore','oreRun',1],['Km','kmRun',1]],bike:[['Ore','oreBike',1],['Km','kmBike',1]],swim:[['Ore','oreSwim',1],['Km','kmSwim',2]]}[S.sport];
  let h=`<div style="margin:0 20px 10px"><button class="btn sec" id="zbtn" style="width:100%">📊 Le mie zone di allenamento</button></div><div class="card"><div class="ct">Questa settimana (finora)</div><div class="tiles"><div class="tile"><div class="tl">Ore</div><div class="tv">${itn(sw.ore,1)}</div></div><div class="tile"><div class="tl">Km</div><div class="tv">${itn(sw.km,1)}</div></div><div class="tile"><div class="tl">Sedute</div><div class="tv">${sw.sedute}</div></div><div class="tile"><div class="tl">Carico</div><div class="tv">${itn(sw.carico,0)}</div></div></div></div>`;
@@ -483,7 +483,7 @@ function vAllen(){const r=S.r,today=iso(new Date()),mon=mondayOf(today),sw=sumAc
   return`<div class="ev tap" data-act="${esc(a.id)}" role="button" tabindex="0"><div class="h"><div class="ic">${tyIcon(a.type)}</div><div style="flex:1"><div><b>${esc(a.name||a.type||'Attività')}</b></div><div class="xs mu">${new Date((a.start_date_local||'').slice(0,10)+'T12:00:00').toLocaleDateString('it-IT',{weekday:'short',day:'numeric',month:'short'})} · ${esc(meta)}</div></div></div></div>`}).join(''):'<div class="mu sm">Nessun allenamento registrato.</div>')+'</div>';
  return h}
 function vCal(){const today=iso(new Date()),by={};S.ev.forEach(e=>{const d=(e.start_date_local||'').slice(0,10);if(d>=today)(by[d]=by[d]||[]).push(e)});const ds=Object.keys(by).sort();
- return ds.length?ds.map(d=>`<div class="day">${dayLbl(d,today)}</div><div class="card" style="margin-top:6px">${by[d].map(evHTML).join('')}</div>`).join(''):'<div class="card"><div class="sm">Nessun allenamento in calendario nei prossimi 14 giorni.</div></div>'}
+ return ds.length?ds.map(d=>`<div class="day">${dayLbl(d,today)}</div><div class="card" style="margin-top:6px">${by[d].map(evHTML).join('')}</div>`).join(''):'<div class="card"><div class="sm">Nessun allenamento in calendario nei prossimi 28 giorni.</div></div>'}
 function vReport(){const [a,b]=repWeek();return`<div class="card"><div class="ct">Report settimanale</div><div class="sm">Settimana dal ${fdl(a)} al ${fdl(b)}, confrontata con le 4 precedenti.</div><p><button class="btn" id="dlpdf">Scarica il PDF</button> <span class="xs mu" id="dlmsg"></span></p></div><div style="margin:0 16px" id="rpv">${repHTML(S.r).split('<div class="rp"').filter(Boolean).map(p=>`<div class="rpbox"><div class="rpin"><div class="rp"${p}</div></div>`).join('')}</div>`}
 const ART_DEMO=[
  {id:'demo1',tipo:'articolo',titolo:'Dormire bene per allenarsi meglio',autore:'Il tuo coach',data:'2026-11-01',esempio:1,corpo:['Il sonno è il momento in cui il corpo ripara i tessuti e consolida gli allenamenti. Per un adulto sano si indicano in genere 7–9 ore a notte.','Orari regolari, una stanza buia e fresca e meno schermi nell\'ora prima di dormire aiutano più di qualsiasi integratore.','Se per più giorni dormi poco e senti il battito a riposo più alto del solito, parlane con me: aggiusteremo gli allenamenti.']},
@@ -525,9 +525,20 @@ async function openZones(){const sh=$('sheet'),box=$('sin');
 
 // ---- gare
 const gareLocal=()=>{try{return JSON.parse(AP.get('gare','[]'))}catch(e){return[]}};
-function gareAll(){if(!TOK)return gareLocal();const on=S.on||[],del=new Set(on.filter(x=>x.tipo==='gara_del').map(x=>x.rif)),m={};
+const GTYPE={Corsa:'Run',Ciclismo:'Ride',Nuoto:'Swim',Triathlon:'Triathlon'},TYGARA={Run:'Corsa',TrailRun:'Corsa',Ride:'Ciclismo',VirtualRide:'Ciclismo',Swim:'Nuoto',OpenWaterSwim:'Nuoto',Triathlon:'Triathlon'};
+const racePushOn=()=>AP.get('racepush','1')==='1'&&AP.get('key').trim()&&AP.get('id').trim();
+async function icuEvent(method,g,evId){const id=encodeURIComponent(AP.get('id').trim()),H={'Authorization':'Basic '+btoa('API_KEY:'+AP.get('key').trim())};
+ try{const u=`https://intervals.icu/api/v1/athlete/${id}/events`+(evId?'/'+encodeURIComponent(evId):'');let body;
+  if(method!=='DELETE'){body=JSON.stringify(Object.assign({category:'RACE_'+(g.prio||'B'),start_date_local:g.giorno+'T00:00:00',name:g.nome,description:[g.dist,g.nota].filter(Boolean).join(' · ')},GTYPE[g.sport]?{type:GTYPE[g.sport]}:{}));H['Content-Type']='application/json'}
+  const r=await fetch(u,{method,headers:H,body});if(!r.ok)return{err:r.status===401||r.status===403?'accesso negato (chiave o permessi di scrittura)':method==='PUT'&&r.status===404?'evento non più presente su intervals.icu':'errore '+r.status};
+  const j=method==='DELETE'?{}:await r.json().catch(()=>({}));return{ok:1,id:j.id!=null?String(j.id):evId}}
+ catch(e){return{err:'connessione non riuscita (il browser potrebbe aver bloccato la richiesta)'}}}
+function gareAll(){const app=gareApp(),seen=new Set(app.map(g=>String(g.ev||'')).filter(Boolean)),key=g=>(g.giorno||'')+'|'+(g.nome||'').trim().toLowerCase(),ks=new Set(app.map(key));
+ const icu=(S.raceEv||[]).filter(e=>/^RACE_[ABC]$/.test(e.category||'')&&!seen.has(String(e.id))).map(e=>({id:'e'+e.id,nome:e.name,giorno:(e.start_date_local||'').slice(0,10),sport:TYGARA[e.type]||'',dist:'',prio:e.category.slice(-1),nota:String(e.description||'').slice(0,140),icu:1})).filter(g=>g.giorno&&!ks.has(key(g)));
+ return app.concat(icu)}
+function gareApp(){if(!TOK)return gareLocal();const on=S.on||[],del=new Set(on.filter(x=>x.tipo==='gara_del').map(x=>x.rif)),m={};
  on.filter(x=>x.tipo==='gara').forEach(x=>{const k=x.rif||x.id;if(!m[k]||x.ts>=m[k].ts)m[k]=Object.assign({},x,{id:k})});
- return Object.values(m).filter(g=>!del.has(g.id)).map(g=>({id:g.id,nome:g.nome,giorno:g.giorno,sport:g.sport,dist:g.dist,prio:g.prio,nota:g.nota}))}
+ return Object.values(m).filter(g=>!del.has(g.id)).map(g=>({id:g.id,nome:g.nome,giorno:g.giorno,sport:g.sport,dist:g.dist,prio:g.prio,nota:g.nota,ev:g.ev}))}
 const gareSorted=()=>gareAll().filter(g=>g.giorno).sort((a,b)=>a.giorno.localeCompare(b.giorno));
 const daysTo=d=>Math.round((new Date(d+'T12:00:00')-new Date(iso(new Date())+'T12:00:00'))/864e5);
 const tra=n=>n===0?'oggi':n===1?'domani':n>1?`tra ${n} giorni`:n===-1?'ieri':`${-n} giorni fa`;
@@ -539,8 +550,8 @@ function raceCard(){const t=iso(new Date()),F=gareSorted().filter(g=>g.giorno>=t
  return`<div class="card tap" data-tab="gare" role="button" tabindex="0"><div class="ct">Prossima gara</div>${big(n,d)}${a&&a.id!==n.id?`<div style="border-top:1px solid var(--ln);margin-top:10px;padding-top:10px"><div class="xs mu" style="margin-bottom:4px">Obiettivo principale</div>${big(a,daysTo(a.giorno))}</div>`:''}</div>`}
 function vGare(){const G=gareSorted(),t=iso(new Date()),F=G.filter(g=>g.giorno>=t),P=G.filter(g=>g.giorno<t).reverse(),ed=S.gedit?(S.gedit==='new'?{}:G.find(g=>g.id===S.gedit)||{}):null;
  const item=g=>{const n=daysTo(g.giorno);return`<div style="padding:10px 0;border-bottom:1px solid var(--ln)"><div style="display:flex;justify-content:space-between;gap:8px"><div style="min-width:0"><b>${esc(g.nome||'Gara')}</b>${g.prio?` <span class="tag">${esc(g.prio)} · ${GPR[g.prio]||''}</span>`:''}<div class="xs mu">${fdl(g.giorno)} · ${tra(n)}${g.dist?' · '+esc(g.dist):''}${g.sport?' · '+esc(g.sport):''}</div>${g.nota?`<div class="sm" style="margin-top:3px">${esc(g.nota)}</div>`:''}</div></div>
-  <div style="margin-top:6px;display:flex;gap:8px"><button class="btn sec" data-g="edit" data-gid="${esc(g.id)}">Modifica</button>${S.gdel===g.id?`<button class="btn" data-g="del" data-gid="${esc(g.id)}">Conferma: elimina</button>`:`<button class="btn sec" data-g="askdel" data-gid="${esc(g.id)}">Elimina</button>`}</div></div>`};
- let h=`<div class="banner">${TOK?'Le gare che inserisci arrivano al tuo coach, che le usa per pianificare gli allenamenti.':'Senza codice personale le gare restano solo su questo dispositivo.'}${S.onerr?' ⚠️ '+esc(S.onerr):''}</div>`;
+  ${g.icu?'<div class="xs mu" style="margin-top:4px">Inserita nel tuo calendario di intervals.icu: per cambiarla modificala lì.</div>':`<div style="margin-top:6px;display:flex;gap:8px"><button class="btn sec" data-g="edit" data-gid="${esc(g.id)}">Modifica</button>${S.gdel===g.id?`<button class="btn" data-g="del" data-gid="${esc(g.id)}">Conferma: elimina</button>`:`<button class="btn sec" data-g="askdel" data-gid="${esc(g.id)}">Elimina</button>`}</div>`}</div>`};
+ let h=`<div class="banner">${TOK?'Le gare che inserisci arrivano al tuo coach, che le usa per pianificare gli allenamenti.':'Senza codice personale le gare restano solo su questo dispositivo.'}${S.onerr?' ⚠️ '+esc(S.onerr):''}</div>${S.gmsg?`<div class="banner" style="${S.gmsg[0]==='✓'?'':'background:#fde8e8;color:#8a1c1c'}">${esc(S.gmsg)}</div>`:''}`;
  h+=`<div class="card"><div class="ct">Prossime gare</div>${F.length?F.map(item).join(''):'<div class="mu sm">Nessuna gara in programma.</div>'}${ed?'':`<p style="margin:12px 0 0"><button class="btn" data-g="new">+ Aggiungi una gara</button></p>`}</div>`;
  if(ed){const v=ed;h+=`<form class="card" id="garef"><div class="ct">${S.gedit==='new'?'Nuova gara':'Modifica gara'}</div>
   <label class="xs mu">Nome della gara</label><input id="gnome" value="${esc(v.nome||'')}" maxlength="80" placeholder="es. Maratona di Firenze" style="width:100%">
@@ -555,10 +566,14 @@ function vGare(){const G=gareSorted(),t=iso(new Date()),F=G.filter(g=>g.giorno>=
  return h}
 async function saveGara(){const nome=$('gnome').value.trim(),giorno=$('ggiorno').value;if(!nome){$('gerr').textContent='Scrivi il nome della gara.';return}if(!/^\d{4}-\d\d-\d\d$/.test(giorno)){$('gerr').textContent='Scegli la data.';return}
  const o={nome,giorno,sport:$('gsport').value,dist:$('gdist').value.trim(),prio:$('gprio').value,nota:$('gnota').value.trim()},id=S.gedit==='new'?null:S.gedit;
+ const old=id?gareAll().find(g=>g.id===id):null;S.gmsg='';
+ if(racePushOn()){$('gerr').textContent='Salvo…';const r=await icuEvent(old&&old.ev?'PUT':'POST',o,old&&old.ev);if(r.ok){o.ev=r.id;S.gmsg='✓ Gara salvata e inserita nel calendario di intervals.icu.'}else S.gmsg='Gara salvata qui, ma NON inserita nel calendario di intervals.icu: '+r.err+'.'}
+ else if(old&&old.ev)o.ev=old.ev;
  if(TOK){try{await sendOn(Object.assign({tipo:'gara'},id?{rif:id}:{},o));await syncOn()}catch(e){$('gerr').textContent='Non salvata: '+e.message;return}}
  else{const l=gareLocal(),i=l.findIndex(x=>x.id===id);if(i>=0)l[i]=Object.assign({id},o);else l.push(Object.assign({id:'l'+Date.now().toString(36)},o));AP.set('gare',JSON.stringify(l))}
  S.gedit=null;render()}
-async function delGara(id){if(TOK){try{await sendOn({tipo:'gara_del',rif:id});await syncOn()}catch(e){S.onerr='Gara NON eliminata: '+e.message}}else AP.set('gare',JSON.stringify(gareLocal().filter(x=>x.id!==id)));S.gdel=null;render()}
+async function delGara(id){const old=gareAll().find(g=>g.id===id);S.gmsg='';if(old&&old.ev&&racePushOn()){const r=await icuEvent('DELETE',old,old.ev);S.gmsg=r.ok?'✓ Gara eliminata anche dal calendario di intervals.icu.':'Gara eliminata qui, ma NON dal calendario di intervals.icu: '+r.err+'. Eliminala lì a mano.'}
+ if(TOK){try{await sendOn({tipo:'gara_del',rif:id});await syncOn()}catch(e){S.onerr='Gara NON eliminata: '+e.message}}else AP.set('gare',JSON.stringify(gareLocal().filter(x=>x.id!==id)));S.gdel=null;render()}
 function qaFor(id){if(!TOK)return qaAll()[id]||[];const on=S.on||[];return on.filter(x=>x.tipo==='domanda'&&x.art===id).map(q=>{const r=on.find(x=>x.tipo==='risposta'&&x.rif===q.id);return{t:q.t,d:q.giorno,r:r?r.t:''}})}
 
 const arts=()=>S.arts||ART_DEMO;
@@ -629,7 +644,8 @@ async function load(){S.suspended=await gate();if(S.suspended){render();return}
  await syncOn();
  const key=AP.get('key').trim(),id=AP.get('id').trim();if(!key||!id){S.state='setup';render();return}
  S.state='loading';render();const newest=iso(new Date()),oldest=addDays(newest,-120);
- try{const [w,ac,ev]=await Promise.all([api(id,'wellness',key,{oldest,newest}),api(id,'activities',key,{oldest,newest}),api(id,'events',key,{oldest:newest,newest:addDays(newest,14)})]);
+ try{const [w,ac,ev]=await Promise.all([api(id,'wellness',key,{oldest,newest}),api(id,'activities',key,{oldest,newest}),api(id,'events',key,{oldest:newest,newest:addDays(newest,28)})]);
+  api(id,'events',key,{oldest:newest,newest:addDays(newest,540),category:'RACE_A,RACE_B,RACE_C'}).then(x=>{S.raceEv=Array.isArray(x)?x:[];if(S.tab==='oggi'||S.tab==='gare')render()}).catch(()=>{});
   S.r=buildAthlete(w,ac,AP.get('name')||'Atleta',oldest,newest);S.ev=(ev||[]).slice().sort((a,b)=>(a.start_date_local||'').localeCompare(b.start_date_local||''));S.msg=null;S.state='ok';S.at=new Date().toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'})}
  catch(e){S.state='err';S.err=e instanceof TypeError?'Connessione non riuscita: controlla la rete (o la restrizione del browser).':e.message}
  render();if(S.state==='ok'){S.wx=null;weather().then(w=>{S.wx=w;if(S.tab==='oggi')render()})}}
@@ -643,14 +659,15 @@ function openSheet(){RC.get('coach');$('sin').innerHTML=`<h2 style="margin-top:0
  <label>Nome del coach (nel report)</label><input id="s-coach" value="${esc(RC.get('coach'))}">
  <label>Colore del report</label><input id="s-col" type="color" value="${RC.get('color','#0f6e68')}" style="height:42px;padding:2px">
  <label class="row"><input id="s-sus" type="checkbox" ${AP.get('simsus')==='1'?'checked':''}> Simula «servizio sospeso» (solo prova)</label>
+ <label class="row"><input id="s-racepush" type="checkbox" ${AP.get('racepush','1')==='1'?'checked':''}> Inserisci le mie gare anche nel calendario di intervals.icu</label>
  <label class="row"><input id="s-push" type="checkbox" ${AP.get('push','1')==='1'?'checked':''}> Salva il voto «Come ti senti» anche su intervals.icu (campo Umore)</label>
  <details class="dd"><summary>Dati dell'allenamento da mostrare</summary>${VIS.map(([k,l])=>`<label class="row"><input type="checkbox" class="s-vis" data-k="${k}" ${visGet().has(k)?'checked':''}> ${l}</label>`).join('')}</details>
  <p style="display:flex;gap:8px;margin-top:20px"><button class="btn" id="s-save">Salva e aggiorna</button><button class="btn sec" id="s-close">Chiudi</button></p>`;
  $('sheet').classList.add('on');$('s-close').onclick=()=>$('sheet').classList.remove('on');
- $('s-save').onclick=()=>{AP.set('name',$('s-name').value);AP.set('id',$('s-id').value);AP.set('key',$('s-key').value);AP.set('city',$('s-city').value);AP.set('tok',$('s-tok').value.trim().replace(/[^a-z0-9]/gi,''));AP.set('birth',$('s-birth').value);AP.set('simsus',$('s-sus').checked?'1':'0');AP.set('push',$('s-push').checked?'1':'0');AP.set('vis',JSON.stringify([...document.querySelectorAll('.s-vis')].filter(c=>c.checked).map(c=>c.dataset.k)));RC.set('coach',$('s-coach').value);RC.set('color',$('s-col').value);$('sheet').classList.remove('on');load()}}
+ $('s-save').onclick=()=>{AP.set('name',$('s-name').value);AP.set('id',$('s-id').value);AP.set('key',$('s-key').value);AP.set('city',$('s-city').value);AP.set('tok',$('s-tok').value.trim().replace(/[^a-z0-9]/gi,''));AP.set('birth',$('s-birth').value);AP.set('simsus',$('s-sus').checked?'1':'0');AP.set('push',$('s-push').checked?'1':'0');AP.set('racepush',$('s-racepush').checked?'1':'0');AP.set('vis',JSON.stringify([...document.querySelectorAll('.s-vis')].filter(c=>c.checked).map(c=>c.dataset.k)));RC.set('coach',$('s-coach').value);RC.set('color',$('s-col').value);$('sheet').classList.remove('on');load()}}
 document.addEventListener('click',async e=>{const ac=e.target.closest('[data-act]');if(ac&&!e.target.closest('button'))return openAct(ac.dataset.act);const tp=e.target.closest('.tap[data-tab]');if(tp&&!e.target.closest('button')){S.tab=tp.dataset.tab;render();window.scrollTo(0,0);return}const ar=e.target.closest('[data-art]');if(ar&&!e.target.closest('button')){S.artOpen=ar.dataset.art;render();window.scrollTo(0,0);return}const t=e.target.closest('button');if(!t)return;if(t.id==='artback'){S.artOpen=null;render();return}
  if(t.id==='zbtn')return openZones();
- if(t.dataset.g){const g=t.dataset.g;if(g==='new')S.gedit='new';else if(g==='edit')S.gedit=t.dataset.gid;else if(g==='cancel')S.gedit=null;else if(g==='askdel'){S.gdel=t.dataset.gid;setTimeout(()=>{if(S.gdel){S.gdel=null;if(S.tab==='gare')render()}},4000)}else if(g==='del')return delGara(t.dataset.gid);render();return}
+ if(t.dataset.g){const g=t.dataset.g;if(g==='new')S.gedit='new';else if(g==='edit')S.gedit=t.dataset.gid;else if(g==='cancel')S.gedit=null;else if(g==='new'||g==='edit')S.gmsg='';else if(g==='askdel'){S.gdel=t.dataset.gid;setTimeout(()=>{if(S.gdel){S.gdel=null;if(S.tab==='gare')render()}},4000)}else if(g==='del')return delGara(t.dataset.gid);render();return}
  if(t.id==='gear'||t.id==='open-set')return openSheet();if(t.id==='retry')return load();
  if(t.dataset.tab){S.tab=t.dataset.tab;render();window.scrollTo(0,0);return}
  if(t.dataset.mood!=null){const n=t.dataset.mood,mo=moodAll();mo[iso(new Date())]=n;AP.set('mood',JSON.stringify(mo));S.mm={st:'saving'};render();if(TOK)sendOn({tipo:'umore',voto:+n,giorno:iso(new Date())}).catch(()=>{});const r=await pushMood(+n);S.mm=r.skip?null:r.ok?{st:'ok',v:MOOD2ICU[n]}:{st:'err',m:r.err};render();return}
