@@ -586,6 +586,8 @@ async function saveGara(){const nome=$('gnome').value.trim(),giorno=$('ggiorno')
  S.gedit=null;render()}
 async function delGara(id){const old=gareAll().find(g=>g.id===id);S.gmsg='';if(old&&old.ev&&racePushOn()){const r=await icuEvent('DELETE',old,old.ev);S.gmsg=r.ok?'✓ Gara eliminata anche dal calendario di intervals.icu.':'Gara eliminata qui, ma NON dal calendario di intervals.icu: '+r.err+'. Eliminala lì a mano.'}
  if(TOK){try{await sendOn({tipo:'gara_del',rif:id});await syncOn()}catch(e){S.onerr='Gara NON eliminata: '+e.message}}else AP.set('gare',JSON.stringify(gareLocal().filter(x=>x.id!==id)));S.gdel=null;render()}
+async function refreshStato(){if(!TOK)return false;try{const s=await fsCall('GET','/atleti/'+TOK);S.stCheck=new Date().toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'});
+ if(!(s&&s.fields))return false;const f=fsDec(s),g={ore:+f.obOre||0,km:+f.obKm||0,nascita:f.nascita||''};let ch=JSON.stringify(g)!==JSON.stringify(S.goal||{});S.goal=g;if(f.attivo===false&&!S.suspended){S.suspended=true;ch=true}return ch}catch(e){return false}}
 function qaFor(id){if(!TOK)return qaAll()[id]||[];const on=S.on||[];return on.filter(x=>x.tipo==='domanda'&&x.art===id).map(q=>{const r=on.find(x=>x.tipo==='risposta'&&x.rif===q.id);return{t:q.t,d:q.giorno,r:r?r.t:''}})}
 
 const arts=()=>S.arts||ART_DEMO;
@@ -667,6 +669,7 @@ function openSheet(){RC.get('coach');$('sin').innerHTML=`<h2 style="margin-top:0
  <label>ID atleta intervals.icu (es. i12345)</label><input id="s-id" value="${esc(AP.get('id'))}">
  <label>Chiave API intervals.icu <span class="xs">(solo per la prova: nella versione finale non è nella pagina)</span></label><input id="s-key" type="password" value="${esc(AP.get('key'))}" autocomplete="off">
  <label>Codice personale (te lo dà il coach)</label><input id="s-tok" value="${esc(AP.get('tok'))}" autocomplete="off" autocapitalize="off">
+ <div class="xs mu" style="margin:-4px 0 8px">${TOK?`Collegamento al coach: codice …${esc(TOK.slice(-4))} · obiettivo settimanale ricevuto: ${S.goal&&(S.goal.ore||S.goal.km)?esc((S.goal.ore?S.goal.ore+' h':'–')+' · '+(S.goal.km?S.goal.km+' km':'–')):'nessuno (uso la tua media)'}${S.stCheck?' · controllato alle '+esc(S.stCheck):''}`:'Nessun codice personale: non sei collegato al coach.'}</div>
  <label>Città (per il meteo)</label><input id="s-city" value="${esc(AP.get('city'))}">
  <label>Data di nascita (per l'oroscopo)</label><input id="s-birth" type="date" value="${esc(AP.get('birth'))}">
  <label>Nome del coach (nel report)</label><input id="s-coach" value="${esc(RC.get('coach'))}">
@@ -694,5 +697,6 @@ document.addEventListener('submit',e=>{e.preventDefault();
  if(e.target.id==='qaf'){const i=$('qai'),x=i.value.trim();if(!x||!S.artOpen)return;if(TOK){i.value='';sendOn({tipo:'domanda',t:x,art:S.artOpen,giorno:iso(new Date())}).then(syncOn).then(render).catch(z=>{S.onerr='Domanda NON inviata: '+z.message;render()});return}const q=qaAll();(q[S.artOpen]=q[S.artOpen]||[]).push({t:x,d:iso(new Date())});AP.set('qa',JSON.stringify(q));render()}
  if(e.target.id==='aif'){const i=$('aii'),t=i.value.trim();if(!t)return;S.ai=(S.ai||[]);S.ai.push({me:1,t},{t:'(Prova) Qui risponderà l\'assistente AI, quando sarà collegato.'});render()}});
 loadArticles();load();
-setInterval(async()=>{if(!TOK||S.suspended||document.hidden)return;const n=(S.on||[]).length;await syncOn();const a=document.activeElement;if((S.on||[]).length!==n&&!(a&&a.tagName==='INPUT')&&S.state!=='loading')render()},30000);
+setInterval(async()=>{if(!TOK||S.suspended||document.hidden)return;const n=(S.on||[]).length;await syncOn();const ch=await refreshStato();const a=document.activeElement;if(((S.on||[]).length!==n||ch)&&!(a&&(a.tagName==='INPUT'||a.tagName==='TEXTAREA'))&&S.state!=='loading')render()},30000);
+document.addEventListener('visibilitychange',async()=>{if(document.hidden||!TOK||S.state==='loading')return;const n=(S.on||[]).length;await syncOn();const ch=await refreshStato();const a=document.activeElement;if(((S.on||[]).length!==n||ch)&&!(a&&(a.tagName==='INPUT'||a.tagName==='TEXTAREA')))render()});
 </script></body></html>
