@@ -656,6 +656,7 @@ async function gate(){let sus=AP.get('simsus')==='1';const t=new URLSearchParams
  return sus}
 async function load(){S.suspended=await gate();if(S.suspended){render();return}
  await syncOn();
+ if(TOK){const nb=normB(AP.get('birth'));if(nb&&AP.get('nascsent')!==nb)sendOn({tipo:'nascita',nascita:nb}).then(()=>AP.set('nascsent',nb)).catch(()=>{})}
  const key=AP.get('key').trim(),id=AP.get('id').trim();if(!key||!id){S.state='setup';render();return}
  S.state='loading';render();const newest=iso(new Date()),oldest=addDays(newest,-120);
  try{const [w,ac,ev]=await Promise.all([api(id,'wellness',key,{oldest,newest}),api(id,'activities',key,{oldest,newest}),api(id,'events',key,{oldest:newest,newest:addDays(newest,28)})]);
@@ -671,7 +672,7 @@ function openSheet(){RC.get('coach');$('sin').innerHTML=`<h2 style="margin-top:0
  <label>Codice personale (te lo dà il coach)</label><input id="s-tok" value="${esc(AP.get('tok'))}" autocomplete="off" autocapitalize="off">
  <div class="xs mu" style="margin:-4px 0 8px">${TOK?`Collegamento al coach: codice …${esc(TOK.slice(-4))} · obiettivo settimanale ricevuto: ${S.goal&&(S.goal.ore||S.goal.km)?esc((S.goal.ore?S.goal.ore+' h':'–')+' · '+(S.goal.km?S.goal.km+' km':'–')):'nessuno (uso la tua media)'}${S.stCheck?' · controllato alle '+esc(S.stCheck):''}`:'Nessun codice personale: non sei collegato al coach.'}</div>
  <label>Città (per il meteo)</label><input id="s-city" value="${esc(AP.get('city'))}">
- <label>Data di nascita (per l'oroscopo)</label><input id="s-birth" type="date" value="${esc(AP.get('birth'))}">
+ <label>Data di nascita (per l'oroscopo e per gli auguri del coach)</label><input id="s-birth" type="date" value="${esc(AP.get('birth'))}">
  <label>Nome del coach (nel report)</label><input id="s-coach" value="${esc(RC.get('coach'))}">
  <label>Colore del report</label><input id="s-col" type="color" value="${RC.get('color','#0f6e68')}" style="height:42px;padding:2px">
  <label class="row"><input id="s-sus" type="checkbox" ${AP.get('simsus')==='1'?'checked':''}> Simula «servizio sospeso» (solo prova)</label>
