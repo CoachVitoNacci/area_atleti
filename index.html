@@ -664,7 +664,7 @@ async function load(){S.suspended=await gate();if(S.suspended){render();return}
   S.r=buildAthlete(w,ac,AP.get('name')||'Atleta',oldest,newest);S.ev=(ev||[]).slice().sort((a,b)=>(a.start_date_local||'').localeCompare(b.start_date_local||''));S.msg=null;S.state='ok';S.at=new Date().toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'})}
  catch(e){S.state='err';S.err=e instanceof TypeError?'Connessione non riuscita: controlla la rete (o la restrizione del browser).':e.message}
  render();if(S.state==='ok'){S.wx=null;weather().then(w=>{S.wx=w;if(S.tab==='oggi')render()})}}
-function openSheet(){RC.get('coach');$('sin').innerHTML=`<h2 style="margin-top:0">Impostazioni (prova)</h2>
+function openSheet(){RC.get('coach');$('sin').innerHTML=`<h2 style="margin-top:0">Impostazioni (prova)</h2><div class="xs mu" style="margin:-6px 0 10px">Versione dell'app: 30/11 · n. 3</div>
  <label>Il tuo nome</label><input id="s-name" value="${esc(AP.get('name'))}">
  <label>ID atleta intervals.icu (es. i12345)</label><input id="s-id" value="${esc(AP.get('id'))}">
  <label>Chiave API intervals.icu <span class="xs">(solo per la prova: nella versione finale non è nella pagina)</span></label><input id="s-key" type="password" value="${esc(AP.get('key'))}" autocomplete="off">
