@@ -441,7 +441,7 @@ function nutriCard(day){const m=menuDay(day),L={colazione:'Colazione',pranzo:'Pr
  <details class="dd"><summary>Menu completo del giorno</summary>${['colazione','pranzo','spuntino','cena'].map(s=>`<div class="meal"><div><b>${L[s]}</b> · ${esc(m[s].n)} <span class="xs mu">(${Math.round(macOf(m[s].i).k)} kcal)</span></div>${ingList(m[s])}</div>`).join('')}<div class="sm" style="margin-top:8px"><b>Totale del giorno</b> · circa ${Math.round(dm.k)} kcal</div>${mbar(macPct(dm))}</details>
  <div class="xs mu" style="margin-top:10px">Spunto ispirato alla cucina mediterranea, con ripartizione indicativa 60% carboidrati, 30% proteine, 10% grassi. Pesi a crudo, porzioni di riferimento per circa 2000 kcal al giorno. Non è un piano alimentare personalizzato e non sostituisce il parere di un dietista, di un nutrizionista o del medico (allergie, patologie, esigenze particolari).</div></div>`}
 // ------------------------------ viste
-function vOggi(){const r=S.r,today=iso(new Date()),mo=moodAll(),cur=mo[today];let h=raceCard();
+function vOggi(){const r=S.r,today=iso(new Date()),mo=moodAll(),cur=mo[today];let h=bdayCard()+raceCard();
  // meteo
  const w=S.wx;h+='<div class="card"><div class="ct">Meteo di oggi</div>';
  if(!w)h+='<div class="mu sm">Carico il meteo…</div>';else if(w.need)h+='<div class="mu sm">Inserisci la tua città nelle impostazioni ⚙️ per vedere il meteo.</div>';else if(w.err)h+=`<div class="mu sm">${esc(w.err)}</div>`;
@@ -547,6 +547,14 @@ const gareSorted=()=>gareAll().filter(g=>g.giorno).sort((a,b)=>a.giorno.localeCo
 const daysTo=d=>Math.round((new Date(d+'T12:00:00')-new Date(iso(new Date())+'T12:00:00'))/864e5);
 const tra=n=>n===0?'oggi':n===1?'domani':n>1?`tra ${n} giorni`:n===-1?'ieri':`${-n} giorni fa`;
 const GSP=['Corsa','Ciclismo','Nuoto','Triathlon','Altro'],GPR={A:'Obiettivo principale',B:'Importante',C:'Di preparazione'};
+function normB(s){s=String(s||'');let m=s.match(/^(\d{4})-(\d\d)-(\d\d)/);if(m)return m[1]+'-'+m[2]+'-'+m[3];m=s.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/);return m?m[3]+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0'):''}
+function isBday(){const b=normB((S.goal&&S.goal.nascita)||'')||normB(AP.get('birth'))||normB(S.icuBirth),t=new Date(),y=t.getFullYear();if(!b)return false;const md=b.slice(5,10),td=iso(t).slice(5,10),leap=y%4===0&&(y%100!==0||y%400===0);return md===td||(md==='02-29'&&!leap&&td==='02-28')}
+const BDAYS=[n=>`Buon compleanno ${n}! 🎂 Ti auguro un anno pieno di salute, di belle uscite e di traguardi raggiunti. Grazie per l'impegno e la costanza con cui ti alleni: è un piacere seguirti.`,
+ n=>`Tanti auguri ${n}! 🎉 Che questo nuovo anno ti porti serenità, energie in abbondanza e tante soddisfazioni, dentro e fuori dagli allenamenti. Goditi la giornata!`,
+ n=>`Buon compleanno ${n}! 🥳 Ti auguro di continuare a divertirti con lo sport e a migliorarti, con testa e buon senso. Festeggia come si deve!`,
+ n=>`Auguri ${n}! 🎂 Un pensiero speciale nel tuo giorno: grazie della fiducia che mi dai. Ti auguro un anno di salute, gioia e tanta strada fatta insieme.`];
+function bdayCard(){if(!isBday())return'';const full=AP.get('name')||'',n=full.split(' ')[0]||'',c=RC.get('coach')||'Vito';let h=0;for(const ch of full+new Date().getFullYear())h=(h*31+ch.charCodeAt(0))>>>0;
+ return`<div class="card" style="border-left:4px solid #e0a82e"><div class="ct">🎂 Oggi è il tuo compleanno!</div><div style="font-size:15px;line-height:1.45">${esc(BDAYS[h%BDAYS.length](n))}</div><div class="xs mu" style="margin-top:8px">Un abbraccio, ${esc(c)}</div></div>`}
 function raceCard(){const t=iso(new Date()),F=gareSorted().filter(g=>g.giorno>=t);
  if(!F.length)return`<div class="card"><div class="ct">Prossima gara</div><div class="mu sm">Non hai ancora inserito gare. Il coach le usa per pianificare gli allenamenti.</div><p style="margin:10px 0 0"><button class="btn sec" data-tab="gare">Inserisci una gara</button></p></div>`;
  const n=F[0],d=daysTo(n.giorno),a=F.find(g=>g.prio==='A');
@@ -642,13 +650,14 @@ function fitReport(){document.querySelectorAll('.rpbox').forEach(b=>{const s=b.c
 window.addEventListener('resize',()=>{if(S.tab==='report')fitReport()});
 async function gate(){let sus=AP.get('simsus')==='1';const t=new URLSearchParams(location.search).get('t');
  if(t&&!sus){try{const j=await(await fetch('accessi.json',{cache:'no-store'})).json(),a=j.tokens&&j.tokens[t];if(a&&a.attivo===false)sus=true}catch(e){}}
- if(TOK){try{const s=await fsCall('GET','/atleti/'+TOK);if(s&&s.fields){const f=fsDec(s);S.goal={ore:+f.obOre||0,km:+f.obKm||0};if(f.attivo===false)sus=true}}catch(e){}}
+ if(TOK){try{const s=await fsCall('GET','/atleti/'+TOK);if(s&&s.fields){const f=fsDec(s);S.goal={ore:+f.obOre||0,km:+f.obKm||0,nascita:f.nascita||''};if(f.attivo===false)sus=true}}catch(e){}}
  return sus}
 async function load(){S.suspended=await gate();if(S.suspended){render();return}
  await syncOn();
  const key=AP.get('key').trim(),id=AP.get('id').trim();if(!key||!id){S.state='setup';render();return}
  S.state='loading';render();const newest=iso(new Date()),oldest=addDays(newest,-120);
  try{const [w,ac,ev]=await Promise.all([api(id,'wellness',key,{oldest,newest}),api(id,'activities',key,{oldest,newest}),api(id,'events',key,{oldest:newest,newest:addDays(newest,28)})]);
+  fetch('https://intervals.icu/api/v1/athlete/'+encodeURIComponent(id),{headers:{Authorization:'Basic '+btoa('API_KEY:'+key)}}).then(x=>x.ok?x.json():null).then(p=>{S.icuBirth=(p&&p.icu_date_of_birth)||'';if(S.tab==='oggi')render()}).catch(()=>{});
   api(id,'events',key,{oldest:newest,newest:addDays(newest,540),category:'RACE_A,RACE_B,RACE_C'}).then(x=>{S.raceEv=Array.isArray(x)?x:[];if(S.tab==='oggi'||S.tab==='gare')render()}).catch(()=>{});
   S.r=buildAthlete(w,ac,AP.get('name')||'Atleta',oldest,newest);S.ev=(ev||[]).slice().sort((a,b)=>(a.start_date_local||'').localeCompare(b.start_date_local||''));S.msg=null;S.state='ok';S.at=new Date().toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'})}
  catch(e){S.state='err';S.err=e instanceof TypeError?'Connessione non riuscita: controlla la rete (o la restrizione del browser).':e.message}
