@@ -183,6 +183,68 @@ const BIKE = ['Ride', 'VirtualRide', 'MountainBikeRide', 'GravelRide', 'EBikeRid
 const ZN = p => p < 56 ? 'Recupero' : p < 76 ? 'Fondo' : p < 88 ? 'Tempo' : p < 95 ? 'Sweet spot' : p < 105 ? 'Soglia' : p < 120 ? 'VO2max' : 'Anaerobico';
 const ZC = p => p < 56 ? '#6c7a89' : p < 76 ? '#4aa3ff' : p < 88 ? '#3ecf8e' : p < 95 ? '#f0b429' : p < 105 ? '#ff8c42' : p < 120 ? '#ef5350' : '#c08bff';
 
+const HARDT = t => t === 'effort' || t === 'sprint';
+const TTYPE = { warmup: 'Riscaldamento', effort: 'Prova massimale', sprint: 'Sprint massimale', rest: 'Recupero' };
+const b64enc = o => btoa(unescape(encodeURIComponent(JSON.stringify(o))));
+const b64dec = s => JSON.parse(decodeURIComponent(escape(atob(s))));
+function parseTestTag(d) { const m = String(d || '').match(/\[velolab-test:([A-Za-z0-9+/=]+)\]/); if (!m) return null; try { const o = b64dec(m[1]); return o && Array.isArray(o.steps) && o.steps.length ? o : null; } catch (e) { return null; } }
+function linreg(xs, ys) {
+  const n = xs.length; if (n < 2) return null;
+  let sx = 0, sy = 0, sxx = 0, sxy = 0;
+  for (let k = 0; k < n; k++) { sx += xs[k]; sy += ys[k]; sxx += xs[k] * xs[k]; sxy += xs[k] * ys[k]; }
+  const den = n * sxx - sx * sx; if (Math.abs(den) < 1e-12) return null;
+  const m = (n * sxy - sx * sy) / den, q = (sy - m * sx) / n;
+  let ssr = 0, sst = 0; const my = sy / n;
+  for (let k = 0; k < n; k++) { const e = ys[k] - (m * xs[k] + q); ssr += e * e; sst += (ys[k] - my) ** 2; }
+  const r2 = sst > 0 ? 1 - ssr / sst : 1;
+  const see = n > 2 ? Math.sqrt(ssr / (n - 2)) : NaN;
+  const seM = n > 2 ? see / Math.sqrt(sxx - sx * sx / n) : NaN;
+  const seQ = n > 2 ? see * Math.sqrt(sxx / den) : NaN;
+  return { m, q, r2, see, seM, seQ, n };
+}
+/* efforts: [{t (s), P (W)}] */
+function fitCP(eff) {
+  const e = eff.filter(x => x.t > 0 && x.P > 0);
+  if (e.length < 2 || new Set(e.map(x => x.t)).size < 2) return null;
+  const out = {};
+  const wt = linreg(e.map(x => x.t), e.map(x => x.P * x.t));            // W = CP·t + W'
+  if (wt) out.wt = { cp: wt.m, wp: wt.q, r2: wt.r2, seCP: wt.seM, seWP: wt.seQ };
+  const it = linreg(e.map(x => 1 / x.t), e.map(x => x.P));              // P = W'·(1/t) + CP
+  if (it) out.it = { cp: it.q, wp: it.m, r2: it.r2, seCP: it.seQ, seWP: it.seM };
+  // nonlinear: t = W' / (P − CP)  (least squares on time)
+  const minP = Math.min(...e.map(x => x.P));
+  let best = null;
+  for (let cp = 0; cp < minP - 0.05; cp += 0.1) {
+    let su = 0, suu = 0;
+    for (const x of e) { const u = 1 / (x.P - cp); su += x.t * u; suu += u * u; }
+    const wp = su / suu; let ss = 0;
+    for (const x of e) { const d = x.t - wp / (x.P - cp); ss += d * d; }
+    if (!best || ss < best.ss) best = { cp, wp, ss };
+  }
+  if (best && best.wp > 0) {
+    const mt = e.reduce((s, x) => s + x.t, 0) / e.length;
+    const sst = e.reduce((s, x) => s + (x.t - mt) ** 2, 0);
+    out.nl = { cp: best.cp, wp: best.wp, r2: sst > 0 ? 1 - best.ss / sst : 1 };
+  }
+  return out.wt ? out : null;
+}
+/* points: [[cadence, power]] → P = a·C + b·C² */
+function fitPC(pts) {
+  if (pts.length < 4) return null;
+  let s2 = 0, s3 = 0, s4 = 0, spc = 0, spc2 = 0;
+  for (const [c, p] of pts) { s2 += c * c; s3 += c ** 3; s4 += c ** 4; spc += p * c; spc2 += p * c * c; }
+  const det = s2 * s4 - s3 * s3; if (Math.abs(det) < 1e-9) return null;
+  const a = (spc * s4 - s3 * spc2) / det, b = (s2 * spc2 - s3 * spc) / det;
+  if (!(a > 0 && b < 0)) return null;
+  const mp = pts.reduce((s, x) => s + x[1], 0) / pts.length;
+  let ssr = 0, sst = 0;
+  for (const [c, p] of pts) { ssr += (p - (a * c + b * c * c)) ** 2; sst += (p - mp) ** 2; }
+  const k = 60 / (2 * Math.PI);
+  return { a, b, pmax: -a * a / (4 * b), copt: -a / (2 * b), cmax: -a / b, t0: a * k, tslope: b * k, r2: sst > 0 ? 1 - ssr / sst : 1, n: pts.length };
+}
+
+
+
 /* ================= intervals.icu ================= */
 const cred = () => ({ id: AP.get('id').trim(), key: AP.get('key').trim() });
 const authH = () => ({ Authorization: 'Basic ' + btoa('API_KEY:' + cred().key) });
@@ -203,8 +265,8 @@ async function loadAll() {
     const list = Array.isArray(ss) ? ss : [];
     const ride = list.find(s => (s.types || []).some(t => t === 'Ride')) || list.find(s => (s.types || []).some(t => BIKE.includes(t)));
     if (ride) S.prof = { cp: ride.indoor_ftp || ride.ftp || null, wp: ride.w_prime || null, lthr: ride.lthr || null, maxhr: ride.max_hr || null, hrz: ride.hr_zones || null, pz: ride.power_zones || null, at: new Date().toISOString() };
-    S.wks = (Array.isArray(ev) ? ev : []).filter(e => (e.category || 'WORKOUT') === 'WORKOUT' && (BIKE.includes(e.type) || (e.workout_doc && e.workout_doc.target === 'POWER')))
-      .map(e => ({ id: String(e.id), name: e.name || 'Allenamento', date: (e.start_date_local || '').slice(0, 10), desc: e.description || '', doc: e.workout_doc || null, load: e.icu_training_load || null }))
+    S.wks = (Array.isArray(ev) ? ev : []).filter(e => (e.category || 'WORKOUT') === 'WORKOUT' && (parseTestTag(e.description) || BIKE.includes(e.type) || (e.workout_doc && e.workout_doc.target === 'POWER')))
+      .map(e => ({ id: String(e.id), name: e.name || 'Allenamento', date: (e.start_date_local || '').slice(0, 10), desc: e.description || '', doc: e.workout_doc || null, load: e.icu_training_load || null, test: parseTestTag(e.description) }))
       .sort((a, b) => a.date.localeCompare(b.date));
     S.at = new Date().toLocaleString('it-IT', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
     VL.set('prof', S.prof); VL.set('wks', S.wks); VL.set('at', S.at);
@@ -275,7 +337,7 @@ function onData(p, c) {
   if (c != null && isFinite(c)) A.c = Math.max(0, c);
   A.lastT = t; A.hist.push([t, A.p]);
   while (A.hist.length && t - A.hist[0][0] > 30000) A.hist.shift();
-  if (R.on && !R.paused && p != null) R.samples.push([Math.round(R.el() * 100) / 100, Math.round(A.p), Math.round(A.c), hrNow()]);
+  if (R.on && !R.paused && p != null) { R.samples.push([Math.round(R.el() * 100) / 100, Math.round(A.p), Math.round(A.c), hrNow()]); if (R.ph) { R.ph.n++; R.ph.s += A.p; if (A.p > R.ph.pk) R.ph.pk = A.p; } }
 }
 const hrNow = () => A.bpm > 0 && performance.now() - A.bpmT < 5000 ? A.bpm : null;
 function avg3() { const t = performance.now(); let s = 0, n = 0; for (let k = A.hist.length - 1; k >= 0 && t - A.hist[k][0] <= 3000; k--) { s += A.hist[k][1]; n++; } return n && t - A.lastT < 4000 ? s / n : null; }
@@ -358,6 +420,7 @@ async function setupTrainer(dev, cp) {
 }
 function ftms(bytes) { const tr = A.tr; if (!tr) return Promise.resolve(); const d = new Uint8Array(bytes); tr.q = tr.q.then(() => tr.cp.writeValueWithResponse ? tr.cp.writeValueWithResponse(d) : tr.cp.writeValue(d)).catch(e => { tr.err = e.message; }); return tr.q; }
 const setSlope = pct => { const g = Math.round(pct * 100); ftms([0x11, 0, 0, g & 255, (g >> 8) & 255, 40, 51]); A.tr.state = 'pendenza ' + pct + '%'; };
+function slopeFor(s) { const T = R.wk && R.wk.test; if (T && s && HARDT(s.ttype)) { const v = s.ttype === 'sprint' ? (T.sprintSlope ?? T.slope) : T.slope; if (v != null && isFinite(v)) return +v; } return CFG.slope; }
 const setErg = w => { w = Math.max(0, Math.round(w)); ftms([0x05, w & 255, (w >> 8) & 255]); A.tr.state = 'ERG ' + w + ' W'; A.tr.erg = w; };
 async function connectHR() {
   if (!btOK()) return;
@@ -386,7 +449,13 @@ function startSim() {
   A.simT = setInterval(() => {
     const s = A.sim, n = () => R0() - .5; let p = s.cp * .45, c = 85 + 4 * n();
     s.drift = Math.max(-.15, Math.min(.15, s.drift * .995 + n() * .012));
-    if (R.on && !R.paused) { const t = R.target(); if (t) p = t.center * (1 + s.drift) * (1 + .04 * n()); else p = s.cp * .7 * (1 + .1 * n()); c = 90 + 5 * n(); }
+    if (R.on && !R.paused) {
+      const st = R.at(), x = st && R.steps[st.k], t = R.target();
+      if (x && x.ttype === 'effort') { p = (s.cp + s.wp / Math.max(60, x.dur || 300)) * (st.el < 15 ? 1.08 : 1) * (1 + .05 * n()); c = 92 + 5 * n(); }
+      else if (x && x.ttype === 'sprint') { const cm = 2 * 115; c = 60 + 80 * (1 - Math.exp(-st.el / 2.2)); p = 4 * 1150 * (c / cm) * (1 - c / cm) * (1 + .04 * n()); }
+      else if (t) { p = t.center * (1 + s.drift) * (1 + .04 * n()); c = 90 + 5 * n(); }
+      else { p = s.cp * .7 * (1 + .1 * n()); c = 90 + 5 * n(); }
+    }
     const hT = Math.min(192, 60 + 110 * Math.pow(Math.max(0, A.p) / s.cp, .85)); s.hr += (hT - s.hr) * .012; A.bpm = Math.round(s.hr); A.bpmT = performance.now();
     onData(Math.max(0, Math.round(p)), c);
   }, 250);
@@ -432,20 +501,37 @@ function applyControl(force) {
   const st = R.on ? R.at() : null, s = st ? R.steps[st.k] : null, t = R.target();
   if (!R.on || !st) { if (R.on && R.cp) setErg(R.cp * .5); return; }
   if (mode === 'erg' && t && !s.free && !R.paused) { if (force || !A.tr.erg || Math.abs(A.tr.erg - t.center) >= 3) setErg(t.center); }
-  else if (force || A.tr.erg) { A.tr.erg = null; setSlope(CFG.slope); }
+  else { const sl = slopeFor(s); if (force || A.tr.erg || A.tr.slope !== sl) { A.tr.erg = null; A.tr.slope = sl; setSlope(sl); } }
 }
 function startRun(wk) {
   const cp = myCP();
   if (!A.pw) { alert('Collega prima il misuratore di potenza o il rullo.'); return; }
-  const steps = wk.free ? [{ label: 'Pedalata libera', dur: 0, lo: null, hi: null, free: true }] : docToSteps(wk.doc, cp || 250);
+  const steps = wk.free ? [{ label: 'Pedalata libera', dur: 0, lo: null, hi: null, free: true }] : wk.test ? testSteps(wk.test, cp) : docToSteps(wk.doc, cp || 250);
   if (!steps.length) { alert('Questo allenamento non ha step leggibili: usa «Pedalata libera».'); return; }
-  if (!cp && !wk.free && !confirm('CP/FTP non disponibile su intervals.icu: niente target in watt né colori. Iniziare comunque?')) return;
+  if (!cp && !wk.free && !wk.test && !confirm('CP/FTP non disponibile su intervals.icu: niente target in watt né colori. Iniziare comunque?')) return;
   beep(660, .05, .01);
-  Object.assign(R, { on: true, paused: false, acc: 0, resumeAt: performance.now(), lastTick: performance.now(), off: 0, steps, wk, cp, wp: myWP(), int: 100, samples: [], laps: [], k: -1, out: 0, beepKey: '', mode: A.tr ? CFG.mode : 'none', startedAt: new Date(),
+  Object.assign(R, { on: true, paused: false, acc: 0, resumeAt: performance.now(), lastTick: performance.now(), off: 0, steps, wk, cp, wp: myWP(), int: 100, samples: [], laps: [], k: -1, out: 0, beepKey: '', mode: A.tr ? (wk.test ? 'erg' : CFG.mode) : 'none', startedAt: new Date(),
     stats: { tot: 0, ok: 0, hrS: 0, hrT: 0, hrMax: 0, wMin: null, steps: steps.map(() => ({ t: 0, e: 0, tot: 0, ok: 0 })) } });
   A.wbal = null;
   $('homev').style.display = 'none'; $('endv').style.display = 'none'; $('runv').style.display = 'block';
   buildRun(); R.timer = setInterval(tick, 250); wake(true); tick();
+}
+function testSteps(t, cp) {
+  return t.steps.map(x => {
+    const hard = HARDT(x.type), rng = cp && !hard ? (x.type === 'warmup' ? [50, 65] : [45, 55]) : null;
+    return { label: x.label || TTYPE[x.type], dur: x.dur || 0, ttype: x.type, free: hard || !rng, lo: rng ? rng[0] : null, hi: rng ? rng[1] : null, ramp: null, cad: null };
+  });
+}
+// inizio (in secondi di registrazione) dello step j secondo il programma
+function stepStart(j) { let a = 0; for (let i = 0; i < j; i++) a += R.steps[i].dur || 0; return a - R.off; }
+// chiude i giri fino allo step k: anche se la pagina è stata rallentata, i confini seguono il programma
+function lapsTo(k, now) {
+  for (let j = R.k + 1; j <= k; j++) {
+    const prev = R.laps[R.laps.length - 1];
+    let start = j === 0 ? 0 : Math.min(now, Math.max(prev ? prev.start_s : 0, stepStart(j)));
+    if (prev) prev.end_s = start;
+    if (j < R.steps.length) R.laps.push({ start_s: start, end_s: null, k: j });
+  }
 }
 function tick() {
   if (!R.on) return;
@@ -453,9 +539,8 @@ function tick() {
   const st = R.at();
   if (!st) { finishRun(); return; }
   if (st.k !== R.k) {
-    if (R.k >= 0) { const l = R.laps[R.laps.length - 1]; if (l) l.end_s = R.el(); }
-    R.laps.push({ start_s: R.el(), end_s: null, k: st.k });
-    R.k = st.k; R.out = 0; applyControl(true);
+    lapsTo(st.k, R.el());
+    R.k = st.k; R.out = 0; R.ph = { n: 0, s: 0, pk: 0 }; applyControl(true);
     if (R.el() > .5) beep(R.steps[st.k].lo >= 95 || R.steps[st.k].free ? 1320 : 660, .4, .22);
   } else if (Math.floor(now / 2000) !== R.ctl) { R.ctl = Math.floor(now / 2000); applyControl(false); }
   if (!R.paused) {
@@ -470,7 +555,7 @@ function tick() {
 }
 function evalState(st) {
   const p3 = avg3(), t = R.target(), s = R.steps[st.k];
-  if (!t || R.paused) return { state: 'none', p3, t };
+  if (!t || R.paused || (R.wk && R.wk.test)) return { state: 'none', p3, t };
   if (p3 == null) return { state: 'nodata', p3, t };
   if (st.el < 5) return { state: 'grace', p3, t };
   const m = Math.max(5, .15 * (t.hi - t.lo));
@@ -503,8 +588,9 @@ function buildRun() {
    <div class="row"><span class="sm mu">Rullo</span><select id="rmode" style="padding:8px;border-radius:10px;border:1px solid var(--ln);background:var(--bg);color:var(--tx);font:inherit">
     <option value="erg">ERG sul target</option><option value="slope">Pendenza fissa</option><option value="none">Nessun controllo</option></select></div>
   </div></div>`;
-  $('rwk').textContent = R.wk.name + (R.cp ? ' · CP ' + R.cp + ' W' : '');
-  $('rmode').value = R.mode; $('rmode').disabled = !A.tr;
+  $('rwk').textContent = (R.wk.test ? '🧪 ' : '') + R.wk.name + (R.cp ? ' · CP ' + R.cp + ' W' : '');
+  if (R.wk.test) { $('rim').disabled = true; $('rip').disabled = true; }
+  $('rmode').value = R.mode; $('rmode').disabled = !A.tr || !!R.wk.test;
   $('rmode').onchange = e => { R.mode = e.target.value; CFG.mode = R.mode; saveCfg(); applyControl(true); };
   $('rim').onclick = () => { R.int = Math.max(50, R.int - 5); applyControl(true); };
   $('rip').onclick = () => { R.int = Math.min(150, R.int + 5); applyControl(true); };
@@ -518,12 +604,19 @@ function buildRun() {
 function renderRun(st) {
   const s = R.steps[st.k], nx = R.steps[st.k + 1], ev = evalState(st), t = ev.t;
   const rc = $('rc'); rc.className = 'run' + (ev.state === 'ok' ? ' ok' : ev.state === 'near' ? ' near' : ev.state === 'bad' ? (R.out > 5 ? ' bad blink' : ' bad') : '');
-  $('rst').textContent = (R.paused ? '⏸ ' : '') + s.label + (s.free ? ' · libero' : '') + (s.cad ? ` · ${s.cad[0]}${s.cad[1] !== s.cad[0] ? '–' + s.cad[1] : ''} rpm` : '');
+  $('rst').textContent = (R.paused ? '⏸ ' : '') + s.label + (R.wk.test ? (HARDT(s.ttype) ? ' · MASSIMALE' : '') : s.free ? ' · libero' : '') + (s.cad ? ` · ${s.cad[0]}${s.cad[1] !== s.cad[0] ? '–' + s.cad[1] : ''} rpm` : '');
   $('rnx').textContent = nx ? 'Poi: ' + nx.label + (nx.dur ? ' · ' + fmt(nx.dur) : '') + (nx.lo != null && R.cp ? ' · ' + Math.round(nx.lo * R.int / 100 * R.cp / 100) + '–' + Math.round(nx.hi * R.int / 100 * R.cp / 100) + ' W' : '') : 'Ultimo step';
   $('rtm').textContent = st.rem != null ? fmt(Math.ceil(st.rem)) : fmt(st.el); $('rtl').textContent = st.rem != null ? 'fine step' : 'step a tempo libero';
   $('rp').textContent = r0(ev.p3);
-  $('rtg').textContent = t ? Math.round(t.lo) + '–' + Math.round(t.hi) + ' W' : s.free ? 'libero' : '–';
-  $('rtp').textContent = t && R.cp ? Math.round(t.lo / R.cp * 100) + '–' + Math.round(t.hi / R.cp * 100) + '% CP' + (R.int !== 100 ? ' (intensità ' + R.int + '%)' : '') : '';
+  if (R.wk.test && HARDT(s.ttype)) {
+    $('rtg').textContent = R.ph && R.ph.n ? 'media ' + Math.round(R.ph.s / R.ph.n) + ' W' : 'MASSIMO';
+    $('rtp').textContent = R.ph && R.ph.n ? 'picco ' + Math.round(R.ph.pk) + ' W · dai tutto!' : 'dai tutto!';
+    rc.style.borderColor = 'var(--r)';
+  } else {
+    rc.style.borderColor = '';
+    $('rtg').textContent = t ? Math.round(t.lo) + '–' + Math.round(t.hi) + ' W' : s.free ? 'libero' : '–';
+    $('rtp').textContent = t && R.cp ? Math.round(t.lo / R.cp * 100) + '–' + Math.round(t.hi / R.cp * 100) + '% CP' + (R.int !== 100 ? ' (intensità ' + R.int + '%)' : '') : '';
+  }
   $('riv').textContent = R.int + '%';
   $('rcad').textContent = A.pw ? r0(A.c) : '--';
   const h = hrNow(); $('rhr').textContent = h || '--'; const lt = myLTHR(); $('rhz').textContent = h && lt ? hrZone(h, lt) : '';
@@ -544,10 +637,56 @@ const hrZone = (h, lt) => { const p = h / lt * 100, n = ['Z1', 'Z2', 'Z3', 'Z4',
 function finishRun() {
   if (!R.on) return;
   R.acc = R.el(); R.on = false; R.paused = false; clearInterval(R.timer);
+  if (!R.at()) lapsTo(R.steps.length, R.acc);
   const l = R.laps[R.laps.length - 1]; if (l && l.end_s == null) l.end_s = R.acc;
   if (A.tr && A.tr.status === 'on' && R.cp) setErg(R.cp * .5);
   wake(false); beep(440, .6, .2);
+  R.result = R.wk.test ? analyzeTest() : null;
   $('runv').style.display = 'none'; renderEnd();
+}
+
+/* ================= analisi del test ================= */
+function analyzeTest() {
+  const T = R.wk.test, res = { v: 1, proto: T.name || R.wk.name, date: R.startedAt.toISOString(), efforts: [], sprints: 0 };
+  const inLap = l => R.samples.filter(x => x[0] >= l.start_s && x[0] < l.end_s);
+  const binsMean = arr => { const m = new Map(); arr.forEach(x => { const k = Math.floor(x[0]); const b = m.get(k) || [0, 0]; b[0] += x[1]; b[1]++; m.set(k, b); }); const v = [...m.values()].map(b => b[0] / b[1]); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+  let longest = null; const sprintRaw = [];
+  R.laps.forEach(l => {
+    const st = R.steps[l.k]; if (!st || !HARDT(st.ttype) || l.end_s == null) return;
+    const sm = inLap(l); if (sm.length < 3) return;
+    let dur = l.end_s - l.start_s; if (st.dur && Math.abs(dur - st.dur) < 2) dur = st.dur;
+    if (st.ttype === 'effort') {
+      const P = binsMean(sm), hr = sm.filter(x => x[3]).map(x => x[3]);
+      const e = { label: st.label, dur: Math.round(dur), P: Math.round(P), hr: hr.length ? Math.round(hr.reduce((a, b) => a + b, 0) / hr.length) : null };
+      res.efforts.push(e);
+      if (dur >= 360 && (!longest || dur > longest.dur)) longest = { dur, l };
+    } else { res.sprints++; sm.forEach(x => { if (x[2] >= 20 && x[1] > 0) sprintRaw.push([x[2], x[1]]); }); }
+  });
+  const f = fitCP(res.efforts.map(e => ({ t: e.dur, P: e.P })));
+  if (f && f.wt) { res.cp = Math.round(f.wt.cp); res.wp = Math.round(f.wt.wp); res.r2 = f.wt.r2; }
+  if (sprintRaw.length) {
+    const bins = new Map(); sprintRaw.forEach(([c, p]) => { const k = Math.round(c / 2); const b = bins.get(k); if (!b || p > b[1]) bins.set(k, [c, p]); });
+    const env = [...bins.values()].sort((a, b) => a[0] - b[0]), pc = fitPC(env);
+    let pk = null; sprintRaw.forEach(x => { if (!pk || x[1] > pk[1]) pk = x; });
+    res.peak = pk ? [Math.round(pk[0]), Math.round(pk[1])] : null;
+    if (pc) { res.pmax = Math.round(pc.pmax); res.copt = Math.round(pc.copt); res.cmax = Math.round(pc.cmax); res.t0 = Math.round(pc.t0); }
+  }
+  if (longest) { const h = R.samples.filter(x => x[3] && x[0] >= longest.l.start_s + longest.dur / 2 && x[0] < longest.l.end_s).map(x => x[3]); if (h.length >= 10) res.fcThr = Math.round(h.reduce((a, b) => a + b, 0) / h.length); }
+  let mx = null; R.samples.forEach(x => { if (x[3] && (!mx || x[3] > mx)) mx = x[3]; }); res.fcMax = mx;
+  return res;
+}
+function resultHTML(r) {
+  if (!r) return '';
+  const tiles = [];
+  if (r.cp) tiles.push(['CP', r.cp + ' <small>W</small>'], ['W′', (r.wp / 1000).toFixed(1) + ' <small>kJ</small>']);
+  if (r.pmax) tiles.push(['Pmax sprint', r.pmax + ' <small>W</small>'], ['Cadenza ottimale', r.copt + ' <small>rpm</small>']);
+  else if (r.peak) tiles.push(['Picco sprint', r.peak[1] + ' <small>W</small>']);
+  if (r.fcThr) tiles.push(['FC soglia stimata', r.fcThr + ' <small>bpm</small>']);
+  if (r.fcMax) tiles.push(['FC max', r.fcMax + ' <small>bpm</small>']);
+  return `<div class="card"><div class="ct">Risultati del test</div>
+   ${r.efforts.length ? `<table><tr><th>Prova</th><th>Durata</th><th>Potenza media</th><th>FC media</th></tr>${r.efforts.map(e => `<tr><td style="text-align:left">${esc(e.label)}</td><td>${fmt(e.dur)}</td><td><b>${e.P} W</b></td><td>${e.hr || '–'}</td></tr>`).join('')}</table>` : ''}
+   ${tiles.length ? `<div class="tiles" style="margin-top:10px">${tiles.map(([l, v]) => `<div class="tile"><div class="tl">${l}</div><div class="tv">${v}</div></div>`).join('')}</div>` : ''}
+   <div class="sm mu" style="margin-top:10px">${r.efforts.length === 1 && !r.cp ? 'Prova singola: il coach la unirà alle prove degli altri giorni per calcolare il CP. ' : ''}Invia il test: il coach controlla i risultati e, se è tutto a posto, aggiorna lui le tue zone su intervals.icu.</div></div>`;
 }
 
 /* ================= fine allenamento e invio ================= */
@@ -568,13 +707,13 @@ function renderEnd() {
     <div class="tile"><div class="tl">FC media / max</div><div class="tv">${s.hrA ? Math.round(s.hrA) + ' / ' + s.hrM : '–'}</div></div>
     <div class="tile"><div class="tl">W′ minimo</div><div class="tv">${s.wMin != null ? Math.round(s.wMin) + '%' : '–'}</div></div>
    </div>
-   <canvas id="echart" style="height:220px;margin-top:12px"></canvas></div>
+   <canvas id="echart" style="height:220px;margin-top:12px"></canvas></div>${resultHTML(R.result)}
   <div class="card"><div class="ct">Com'è andata?</div>
    <div class="sm mu">Fatica percepita (RPE 1 = molto facile, 10 = massimale)</div><div class="stars" id="rpe">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => `<button data-v="${n}">${n}</button>`).join('')}</div>
    <div class="sm mu" style="margin-top:10px">Sensazioni (1 = pessime, 5 = ottime)</div><div class="stars" id="feel">${[1, 2, 3, 4, 5].map(n => `<button data-v="${n}">${n}</button>`).join('')}</div>
    <div class="sm mu" style="margin-top:10px">Note per il coach (facoltative)</div><input id="enote" maxlength="300" style="width:100%;padding:10px;border:1px solid var(--ln);border-radius:10px;background:var(--bg);color:var(--tx);font:inherit">
   </div>
-  <div class="card"><div class="row"><button class="btn" id="esend" style="flex:1">⬆ Invia a intervals.icu</button><button class="btn sec" id="efit">⬇ Scarica FIT</button><button class="btn sec" id="ehome">Chiudi</button></div><div class="sm" id="emsg" style="margin-top:8px"></div></div>`;
+  <div class="card"><div class="row"><button class="btn" id="esend" style="flex:1">⬆ Invia ${R.wk.test ? 'il test al coach' : 'a intervals.icu'}</button><button class="btn sec" id="efit">⬇ Scarica FIT</button><button class="btn sec" id="ehome">Chiudi</button></div><div class="sm" id="emsg" style="margin-top:8px"></div></div>`;
   // grafico potenza / target
   const bins = new Map(); for (const x of R.samples) { const k = Math.floor(x[0]); const b = bins.get(k) || [0, 0]; b[0] += x[1]; b[1]++; bins.set(k, b); }
   const arr = [...bins.entries()].sort((a, b) => a[0] - b[0]).map(([k, b]) => [k / 60, b[0] / b[1]]);
@@ -591,7 +730,17 @@ const fitName = () => 'VeloLab_' + iso(R.startedAt) + '_' + R.startedAt.toTimeSt
 function makeFIT() { return buildFIT({ start: R.startedAt, samples: R.samples, laps: R.laps.map(l => ({ start_s: l.start_s, end_s: l.end_s })) }); }
 const b64 = u8 => { let s = ''; for (let i = 0; i < u8.length; i += 8192) s += String.fromCharCode.apply(null, u8.subarray(i, i + 8192)); return btoa(s); };
 const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
-function pendingItem() { const s = summary(); return { id: 'p' + R.startedAt.getTime(), name: R.wk.name + ' · VeloLab', desc: descText(s), file: fitName(), fit: b64(makeFIT()), rpe: END.rpe, feel: END.feel, when: R.startedAt.toISOString() }; }
+function pendingItem() { const s = summary(); return { id: 'p' + R.startedAt.getTime(), name: R.wk.test ? (t => /^test/i.test(t) ? t : 'Test: ' + t)(R.wk.test.name || R.wk.name) + ' · VeloLab' : R.wk.name + ' · VeloLab', desc: R.result ? testDesc(R.result) : descText(s), file: fitName(), fit: b64(makeFIT()), rpe: END.rpe, feel: END.feel, when: R.startedAt.toISOString() }; }
+function testDesc(r) {
+  const note = ($('enote') && $('enote').value.trim()) || '';
+  const t = ['Test eseguito a casa con VeloLab (da verificare dal coach).'];
+  r.efforts.forEach(e => t.push(`${e.label}: ${fmt(e.dur)} a ${e.P} W.`));
+  if (r.cp) t.push(`CP ${r.cp} W, W′ ${(r.wp / 1000).toFixed(1)} kJ.`);
+  if (r.pmax) t.push(`Pmax ${r.pmax} W a ${r.copt} rpm.`);
+  if (r.fcThr) t.push(`FC soglia stimata ${r.fcThr} bpm.`);
+  if (note) t.push('Note: ' + note);
+  return t.join(' ') + '\n\n[velolab-result:' + b64enc(r) + ']';
+}
 function descText(s) {
   const note = ($('enote') && $('enote').value.trim()) || '';
   return [`Allenamento eseguito sui rulli con VeloLab.`, R.cp ? `CP/FTP usato: ${R.cp} W.` : '', s.inr != null ? `Tempo nel range: ${Math.round(s.inr)}%.` : '', R.int !== 100 ? `Intensità modificata dall'atleta: ${R.int}%.` : '', s.wMin != null ? `W′ minimo: ${Math.round(s.wMin)}%.` : '', note ? 'Note: ' + note : ''].filter(Boolean).join(' ');
@@ -644,8 +793,8 @@ function renderHome() {
     <div class="tile"><div class="tl">FC max</div><div class="tv">${p.maxhr || '–'} <small>bpm</small></div></div>
    </div>${CFG.cpMan > 0 ? '<div class="xs mu" style="margin-top:6px">CP inserito a mano nelle impostazioni.</div>' : ''}</div>
   <div class="card"><div class="ct">Allenamenti dal coach <button class="btn sec sm" id="reload">↻ Aggiorna</button></div>
-   ${wks.length ? wks.map(w => `<div class="wk ${S.sel === w.id ? 'on' : ''}" data-w="${esc(w.id)}"><div class="row" style="justify-content:space-between"><b>🚴 ${esc(w.name)}</b><span class="pill">${w.date === iso(new Date()) ? 'oggi' : new Date(w.date + 'T12:00:00').toLocaleDateString('it-IT', { weekday: 'short', day: 'numeric', month: 'short' })}</span></div>
-     <div class="xs mu">${w.doc && w.doc.duration ? fdur(w.doc.duration) : ''}${w.load ? ' · carico ' + Math.round(w.load) : ''}</div></div>`).join('') : `<div class="sm mu">${S.loading ? 'Carico…' : 'Nessun allenamento in bici nel calendario dei prossimi 7 giorni.'}</div>`}
+   ${wks.length ? wks.map(w => `<div class="wk ${S.sel === w.id ? 'on' : ''}" data-w="${esc(w.id)}"><div class="row" style="justify-content:space-between"><b>${w.test ? '🧪' : '🚴'} ${esc(w.name)}</b><span class="pill"${w.test ? ' style="background:#fde3e0;color:#a5282f"' : ''}>${w.test ? 'TEST · ' : ''}${w.date === iso(new Date()) ? 'oggi' : new Date(w.date + 'T12:00:00').toLocaleDateString('it-IT', { weekday: 'short', day: 'numeric', month: 'short' })}</span></div>
+     <div class="xs mu">${w.test ? fdur(w.test.steps.reduce((a, x) => a + (x.dur || 0), 0)) + ' · assegnato dal coach' : (w.doc && w.doc.duration ? fdur(w.doc.duration) : '') + (w.load ? ' · carico ' + Math.round(w.load) : '')}</div></div>`).join('') : `<div class="sm mu">${S.loading ? 'Carico…' : 'Nessun allenamento in bici nel calendario dei prossimi 7 giorni.'}</div>`}
    <div class="wk ${S.sel === 'free' ? 'on' : ''}" data-w="free"><b>🚲 Pedalata libera</b><div class="xs mu">Registra senza target, poi invia a intervals.icu</div></div>
   </div>
   ${sel ? `<div class="card"><div class="ct">${esc(sel.name)}</div>${sel.free ? '<div class="sm">Pedala come vuoi: la registrazione si ferma quando premi «Termina».</div>' : previewHTML(sel, cp)}
@@ -654,9 +803,15 @@ function renderHome() {
   v.querySelectorAll('[data-w]').forEach(x => x.onclick = () => { S.sel = x.dataset.w; renderHome(); });
   $('reload').onclick = loadAll;
   if ($('go')) $('go').onclick = () => startRun(sel);
-  if (sel && !sel.free) drawProfile($('pprof'), docToSteps(sel.doc, cp || 250), null, true);
+  if (sel && !sel.free) drawProfile($('pprof'), sel.test ? testSteps(sel.test, cp) : docToSteps(sel.doc, cp || 250), null, true);
 }
 function previewHTML(w, cp) {
+  if (w.test) {
+    const st = w.test.steps, tot = st.reduce((a, x) => a + (x.dur || 0), 0);
+    return `<div class="banner" style="margin:0 0 10px">🧪 <b>Questo è un test.</b> Nelle prove massimali il rullo simula una salita al <b>${w.test.slope ?? CFG.slope}%</b>${w.test.sprintSlope != null && w.test.steps.some(x => x.type === 'sprint') ? ' (sprint al ' + w.test.sprintSlope + '%)' : ''}: regola lo sforzo con il cambio e dai il massimo dall'inizio alla fine. Collega il controllo del rullo se puoi. Riposa bene il giorno prima. I risultati li controlla il coach prima di aggiornare le tue zone.</div>
+     <canvas id="pprof" style="height:90px"></canvas><div class="xs mu" style="margin:6px 0">${st.length} fasi · ${fmt(tot)}</div>
+     <table><tr><th>Fase</th><th>Tipo</th><th>Durata</th></tr>${st.map(x => `<tr><td style="text-align:left">${esc(x.label)}</td><td>${TTYPE[x.type] || x.type}</td><td>${x.dur ? fmt(x.dur) : 'libera'}</td></tr>`).join('')}</table>`;
+  }
   const st = docToSteps(w.doc, cp || 250);
   if (!st.length) return `<div class="sm mu">L'allenamento non ha step strutturati leggibili.</div>${w.desc ? `<pre class="sm" style="white-space:pre-wrap;font:inherit">${esc(w.desc.slice(0, 600))}</pre>` : ''}`;
   const tot = st.reduce((a, s) => a + s.dur, 0);
@@ -819,7 +974,8 @@ function drawProfile(cv, steps, cursor, axes) {
   let acc = 0;
   steps.forEach((s, i) => {
     const x0 = X(acc), x1 = X(acc + durs[i]);
-    if (s.free || s.lo == null) { g.fillStyle = T.grid; g.fillRect(x0, Y(150 > top ? top : 150), Math.max(1, x1 - x0 - .5), Y(0) - Y(150 > top ? top : 150)); }
+    if (s.ttype && HARDT(s.ttype)) { g.fillStyle = '#ef5350'; g.globalAlpha = .85; g.fillRect(x0, Y(Math.min(top, 130)), Math.max(1, x1 - x0 - .5), Y(0) - Y(Math.min(top, 130))); g.globalAlpha = 1; }
+    else if (s.free || s.lo == null) { g.fillStyle = T.grid; g.fillRect(x0, Y(150 > top ? top : 150), Math.max(1, x1 - x0 - .5), Y(0) - Y(150 > top ? top : 150)); }
     else if (s.ramp) {
       g.fillStyle = ZC((s.ramp[0] + s.ramp[1]) / 2); g.globalAlpha = .9;
       g.beginPath(); g.moveTo(x0, Y(0)); g.lineTo(x0, Y(s.ramp[0])); g.lineTo(x1 - .5, Y(s.ramp[1])); g.lineTo(x1 - .5, Y(0)); g.fill(); g.globalAlpha = 1;
