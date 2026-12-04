@@ -1,0 +1,836 @@
+<!DOCTYPE html>
+<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0f6e68">
+<link rel="apple-touch-icon" href="icon-180.png"><link rel="icon" type="image/png" href="icon-192.png"><link rel="manifest" href="manifest.json"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<title>Rulli · VeloLab</title>
+<style>
+:root{--bg:#edf3f2;--card:#fff;--tx:#18282a;--mu:#68797b;--ln:#dfe7e6;--ac:#0f6e68;--ac2:#e6f2f1;--g:#2e9e63;--y:#e08a2c;--r:#d64545;--sh:0 1px 2px rgba(20,40,40,.06),0 8px 22px rgba(20,40,40,.07);
+ --okb:#e3f5ea;--nearb:#fdf0dc;--badb:#fde3e0;--blink:#f7b4ad;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#0e1514;--card:#18221f;--tx:#e8f0ee;--mu:#9bb0ae;--ln:#2a3836;--ac:#4fc1b8;--ac2:#1d3330;--g:#5fcf8f;--y:#f0a45a;--r:#ff7b6b;--sh:0 1px 2px rgba(0,0,0,.4);
+ --okb:#13281e;--nearb:#3a2810;--badb:#3d1517;--blink:#8a1c22;color-scheme:dark}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.45 "Segoe UI",system-ui,-apple-system,sans-serif}
+.wrap{max-width:900px;margin:0 auto;padding-bottom:40px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:calc(14px + env(safe-area-inset-top)) 16px 6px}
+.top a{color:var(--ac);font-weight:600;text-decoration:none}
+.hi{font-size:21px;font-weight:700}.dt{font-size:13px;color:var(--mu)}
+.icb{width:40px;height:40px;border-radius:50%;border:0;background:var(--card);box-shadow:var(--sh);font-size:18px;cursor:pointer;color:var(--tx)}
+.card{background:var(--card);border-radius:18px;box-shadow:var(--sh);padding:16px;margin:12px 16px}
+.ct{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--mu);margin:0 0 10px;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.mu{color:var(--mu)}.sm{font-size:13px}.xs{font-size:12px}
+.banner{margin:10px 16px;padding:10px 14px;border-radius:12px;background:#fff4d6;color:#6b4e00;font-size:13px}.banner.bad{background:#fde3e0;color:#8a2a22}.banner.ok{background:#e3f5ea;color:#1d5e3a}
+.btn{background:var(--ac);color:#fff;border:0;border-radius:12px;padding:11px 16px;font:inherit;font-weight:600;cursor:pointer}
+.btn.sec{background:var(--bg);color:var(--tx);border:1px solid var(--ln)}.btn.red{background:var(--r)}.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn.sm{padding:7px 12px;font-size:13px;border-radius:10px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.dev{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--ln)}.dev:last-child{border-bottom:0}
+.dev .ic{font-size:22px;width:30px;text-align:center}.dev .nm{flex:1;min-width:0}.dev .nm b{display:block}
+.dot{width:10px;height:10px;border-radius:50%;display:inline-block;background:var(--ln);flex:none}.dot.on{background:var(--g)}.dot.wait{background:var(--y)}
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}@media(max-width:520px){.tiles{grid-template-columns:1fr 1fr}}
+.tile{background:var(--bg);border-radius:12px;padding:10px}.tl{font-size:11px;color:var(--mu);text-transform:uppercase;letter-spacing:.04em}.tv{font-size:22px;font-weight:700}.tv small{font-size:12px;color:var(--mu);font-weight:500}
+.wk{padding:12px 0;border-bottom:1px solid var(--ln);cursor:pointer}.wk:last-child{border-bottom:0}.wk.on{background:var(--ac2);margin:0 -16px;padding:12px 16px}
+.pill{display:inline-block;background:var(--ac2);color:var(--ac);border-radius:99px;padding:2px 10px;font-size:12px;font-weight:600}
+canvas{width:100%;display:block;border-radius:10px}
+table{border-collapse:collapse;width:100%;font-size:13px}th,td{padding:6px 4px;text-align:right;border-bottom:1px solid var(--ln)}th:first-child,td:first-child{text-align:left}th{color:var(--mu);font-weight:600;font-size:12px}
+.sheet{position:fixed;inset:0;background:rgba(10,20,20,.55);z-index:20;display:none;overflow:auto}.sheet.on{display:block}
+.sheet .in{max-width:520px;margin:0 auto;background:var(--card);min-height:100%;padding:20px}
+.sheet label{display:block;font-size:13px;color:var(--mu);margin:12px 0 3px}.sheet input,.sheet select{width:100%;padding:10px;border:1px solid var(--ln);border-radius:10px;background:var(--bg);color:var(--tx);font:inherit}
+.sheet .chk{display:flex;gap:8px;align-items:center;color:var(--tx)}.sheet .chk input{width:auto}
+/* esecuzione */
+#runv{display:none}
+.run{margin:8px 12px;border-radius:22px;padding:16px;background:var(--card);box-shadow:var(--sh);border:3px solid transparent;transition:background .25s,border-color .25s}
+.run.ok{background:var(--okb);border-color:var(--g)}.run.near{background:var(--nearb);border-color:var(--y)}.run.bad{background:var(--badb);border-color:var(--r)}
+.run.blink{animation:blink .8s steps(2,start) infinite}@keyframes blink{50%{background:var(--blink)}}
+.rhead{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.rstep{font-size:clamp(18px,3.2vw,26px);font-weight:700}.rnext{font-size:13px;color:var(--mu);margin-top:2px}
+.rtime{font-size:clamp(40px,9vw,76px);font-weight:800;font-variant-numeric:tabular-nums;line-height:1;text-align:right}
+.rtime small{display:block;font-size:12px;font-weight:500;color:var(--mu);text-align:right}
+.rmain{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;margin-top:10px;flex-wrap:wrap}
+.rpow{font-size:clamp(64px,16vw,140px);font-weight:800;font-variant-numeric:tabular-nums;line-height:.95}.rpow small{font-size:22px;color:var(--mu);font-weight:600;margin-left:4px}
+.rtarget{font-size:clamp(16px,3vw,22px);text-align:right}.rtarget b{font-size:clamp(22px,4.4vw,34px)}
+.gauge{position:relative;height:22px;background:var(--bg);border-radius:11px;margin:12px 0;overflow:hidden}
+.gband{position:absolute;top:0;bottom:0;background:rgba(46,158,99,.28);border-left:3px solid var(--g);border-right:3px solid var(--g)}
+.gmark{position:absolute;top:0;bottom:0;width:6px;margin-left:-3px;background:var(--tx);border-radius:3px;display:none}
+.rgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}@media(max-width:560px){.rgrid{grid-template-columns:1fr 1fr}}
+.rg{background:var(--bg);border-radius:12px;padding:8px 10px}.rg label{display:block;font-size:11px;color:var(--mu);text-transform:uppercase;letter-spacing:.04em}.rg span{font-size:clamp(20px,3.6vw,28px);font-weight:700;font-variant-numeric:tabular-nums}
+.wbar{height:8px;background:var(--bg);border-radius:4px;overflow:hidden;margin-top:6px}.wbar>div{height:100%;width:0;transition:width .5s;background:#4aa3ff}
+.ctrl{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin:12px}
+.ctrl .btn{flex:1 1 130px}
+.intbox{display:flex;align-items:center;gap:6px}.intbox b{min-width:56px;text-align:center;font-size:18px}
+.stars{display:flex;gap:4px;flex-wrap:wrap}.stars button{border:1px solid var(--ln);background:var(--bg);color:var(--tx);border-radius:10px;padding:8px 0;min-width:38px;font:inherit;cursor:pointer}.stars button.on{background:var(--ac);color:#fff;border-color:var(--ac)}
+</style></head><body>
+<div class="wrap">
+ <div class="top"><div><a href="index.html">‹ App</a><div class="hi" id="hi">Rulli</div><div class="dt" id="dt"></div></div><div class="row"><button class="icb" id="fs" title="Schermo intero">⛶</button><button class="icb" id="gear" aria-label="Impostazioni">⚙️</button></div></div>
+ <div id="banner"></div>
+ <main id="homev"></main>
+ <main id="runv"></main>
+ <main id="endv"></main>
+</div>
+<div class="sheet" id="sheet"><div class="in" id="sin"></div></div>
+<script>
+"use strict";
+/* ===== Generatore FIT (attività ciclismo indoor) =====
+   buildFIT({start: Date, samples: [[t_s, watt, rpm, bpm|null], ...], laps: [{start_s, end_s}], sport: 2, subSport: 6})
+   Restituisce Uint8Array con un file FIT valido (record al secondo, giri, sessione, attività). */
+function buildFIT(o) {
+  const FIT_EPOCH = 631065600; // 1989-12-31T00:00:00Z in secondi Unix
+  const ts = d => Math.round(d / 1000) - FIT_EPOCH;
+  const out = []; // byte del corpo
+  const u8 = v => out.push(v & 255);
+  const u16 = v => { out.push(v & 255, (v >> 8) & 255); };
+  const u32 = v => { v = v >>> 0; out.push(v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255); };
+  const W = { 0x00: u8, 0x02: u8, 0x84: u16, 0x86: u32, 0x8C: u32 };
+  const SZ = { 0x00: 1, 0x02: 1, 0x84: 2, 0x86: 4, 0x8C: 4 };
+  const defs = {};
+  // fields: [[fieldNum, baseType], ...]
+  function define(local, global, fields) {
+    defs[local] = fields;
+    u8(0x40 | local); u8(0); u8(0); u16(global); u8(fields.length);
+    fields.forEach(([n, t]) => { u8(n); u8(SZ[t]); u8(t); });
+  }
+  function data(local, values) {
+    u8(local);
+    defs[local].forEach(([, t], k) => {
+      let v = values[k];
+      if (v == null || !isFinite(v)) v = t === 0x84 ? 0xFFFF : t === 0x86 ? 0xFFFFFFFF : t === 0x8C ? 0 : 0xFF;
+      W[t](Math.round(v));
+    });
+  }
+  const t0 = o.start.getTime();
+  const S = o.samples.filter(s => s && isFinite(s[0])).sort((a, b) => a[0] - b[0]);
+  // un record al secondo (media dei campioni nel secondo)
+  const bins = new Map();
+  for (const s of S) {
+    const k = Math.max(0, Math.floor(s[0])); let b = bins.get(k);
+    if (!b) { b = [0, 0, 0, 0, 0]; bins.set(k, b); }
+    b[0] += s[1] || 0; b[1] += s[2] || 0; b[2]++; if (s[3]) { b[3] += s[3]; b[4]++; }
+  }
+  const secs = [...bins.keys()].sort((a, b) => a - b);
+  const durS = secs.length ? secs[secs.length - 1] + 1 : 1;
+  const tStart = ts(t0), tEnd = tStart + durS;
+  const stat = (a, z) => {
+    let sp = 0, sc = 0, n = 0, mp = 0, mc = 0, sh = 0, nh = 0, mh = 0;
+    for (const k of secs) {
+      if (k < a || k >= z) continue; const b = bins.get(k);
+      const p = b[0] / b[2], c = b[1] / b[2]; sp += p; sc += c; n++; if (p > mp) mp = p; if (c > mc) mc = c;
+      if (b[4]) { const h = b[3] / b[4]; sh += h; nh++; if (h > mh) mh = h; }
+    }
+    return { ap: n ? sp / n : null, mp: n ? mp : null, ac: n ? sc / n : null, mc: n ? mc : null, ah: nh ? sh / nh : null, mh: nh ? mh : null, work: sp };
+  };
+
+  // file_id
+  define(0, 0, [[0, 0x00], [1, 0x84], [2, 0x84], [3, 0x8C], [4, 0x86]]);
+  data(0, [4, 255, 0, 12345, tStart]);
+  // event start
+  define(1, 21, [[253, 0x86], [0, 0x00], [1, 0x00]]);
+  data(1, [tStart, 0, 0]);
+  // record
+  define(2, 20, [[253, 0x86], [7, 0x84], [4, 0x02], [3, 0x02]]);
+  for (const k of secs) {
+    const b = bins.get(k);
+    data(2, [tStart + k, b[0] / b[2], Math.min(254, b[1] / b[2]), b[4] ? Math.min(254, b[3] / b[4]) : null]);
+  }
+  // event stop
+  data(1, [tEnd, 0, 4]);
+  // laps
+  let laps = (o.laps && o.laps.length ? o.laps : [{ start_s: 0, end_s: durS }])
+    .map(l => ({ a: Math.max(0, Math.floor(l.start_s)), z: Math.min(durS, Math.ceil(l.end_s)) })).filter(l => l.z > l.a);
+  if (!laps.length) laps = [{ a: 0, z: durS }];
+  define(3, 19, [[254, 0x84], [253, 0x86], [0, 0x00], [1, 0x00], [2, 0x86], [7, 0x86], [8, 0x86], [19, 0x84], [20, 0x84], [17, 0x02], [18, 0x02], [15, 0x02], [16, 0x02], [24, 0x00], [25, 0x00], [39, 0x00]]);
+  laps.forEach((l, i) => {
+    const s = stat(l.a, l.z), d = (l.z - l.a) * 1000;
+    data(3, [i, tStart + l.z, 9, 1, tStart + l.a, d, d, s.ap, s.mp, s.ac, s.mc, s.ah, s.mh, 0, o.sport ?? 2, o.subSport ?? 6]);
+  });
+  // session
+  const s = stat(0, durS);
+  define(4, 18, [[254, 0x84], [253, 0x86], [0, 0x00], [1, 0x00], [2, 0x86], [5, 0x00], [6, 0x00], [7, 0x86], [8, 0x86], [20, 0x84], [21, 0x84], [18, 0x02], [19, 0x02], [16, 0x02], [17, 0x02], [25, 0x84], [26, 0x84], [48, 0x86]]);
+  data(4, [0, tEnd, 8, 1, tStart, o.sport ?? 2, o.subSport ?? 6, durS * 1000, durS * 1000, s.ap, s.mp, s.ac, s.mc, s.ah, s.mh, 0, laps.length, s.work]);
+  // activity
+  const tzOff = -new Date(t0).getTimezoneOffset() * 60;
+  define(5, 34, [[253, 0x86], [0, 0x86], [1, 0x84], [2, 0x00], [3, 0x00], [4, 0x00], [5, 0x86]]);
+  data(5, [tEnd, durS * 1000, 1, 0, 26, 1, tEnd + tzOff]);
+
+  // header + crc
+  const crc16 = (bytes, crc = 0) => {
+    const T = [0x0000, 0xCC01, 0xD801, 0x1400, 0xF001, 0x3C00, 0x2800, 0xE401, 0xA001, 0x6C00, 0x7800, 0xB401, 0x5000, 0x9C01, 0x8801, 0x4400];
+    for (const b of bytes) {
+      let t = T[crc & 0xF]; crc = (crc >> 4) & 0x0FFF; crc = crc ^ t ^ T[b & 0xF];
+      t = T[crc & 0xF]; crc = (crc >> 4) & 0x0FFF; crc = crc ^ t ^ T[(b >> 4) & 0xF];
+    }
+    return crc;
+  };
+  const len = out.length;
+  const hdr = [14, 0x20, 2132 & 255, 2132 >> 8, len & 255, (len >> 8) & 255, (len >> 16) & 255, (len >>> 24) & 255, 46, 70, 73, 84];
+  const hc = crc16(hdr); hdr.push(hc & 255, hc >> 8);
+  const all = hdr.concat(out);
+  const fc = crc16(all); all.push(fc & 255, fc >> 8);
+  return new Uint8Array(all);
+}
+if (typeof module !== 'undefined') module.exports = { buildFIT };
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const iso = d => { const z = new Date(d.getTime() - d.getTimezoneOffset() * 6e4); return z.toISOString().slice(0, 10); };
+const addDays = (s, n) => { const d = new Date(s + 'T12:00:00'); d.setDate(d.getDate() + n); return iso(d); };
+const fmt = s => { s = Math.max(0, Math.round(s)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(x).padStart(2, '0'); };
+const fdur = s => { const m = Math.round(s / 60); return m >= 60 ? Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0') : m + ' min'; };
+const r0 = v => v == null || !isFinite(v) ? '–' : String(Math.round(v));
+// impostazioni condivise con l'app (stesso sito: stesse chiavi ap_)
+const AP = { get(k, d = '') { try { const v = localStorage.getItem('ap_' + k); return v == null ? d : v; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('ap_' + k, v); } catch (e) { } } };
+const VL = { get(k, d) { try { const v = localStorage.getItem('vl_' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('vl_' + k, JSON.stringify(v)); } catch (e) { } } };
+const CFG = Object.assign({ tol: 3, mode: 'erg', slope: 1, beep: true, all: false, sim: false }, VL.get('cfg', {}));
+const saveCfg = () => VL.set('cfg', CFG);
+const BIKE = ['Ride', 'VirtualRide', 'MountainBikeRide', 'GravelRide', 'EBikeRide', 'TrackRide'];
+const ZN = p => p < 56 ? 'Recupero' : p < 76 ? 'Fondo' : p < 88 ? 'Tempo' : p < 95 ? 'Sweet spot' : p < 105 ? 'Soglia' : p < 120 ? 'VO2max' : 'Anaerobico';
+const ZC = p => p < 56 ? '#6c7a89' : p < 76 ? '#4aa3ff' : p < 88 ? '#3ecf8e' : p < 95 ? '#f0b429' : p < 105 ? '#ff8c42' : p < 120 ? '#ef5350' : '#c08bff';
+
+/* ================= intervals.icu ================= */
+const cred = () => ({ id: AP.get('id').trim(), key: AP.get('key').trim() });
+const authH = () => ({ Authorization: 'Basic ' + btoa('API_KEY:' + cred().key) });
+async function icu(path, opt = {}) {
+  const r = await fetch('https://intervals.icu/api/v1/athlete/' + encodeURIComponent(cred().id) + '/' + path, Object.assign({}, opt, { headers: Object.assign(authH(), opt.headers || {}) }));
+  if (!r.ok) throw new Error('intervals.icu ha risposto ' + r.status + (r.status === 401 || r.status === 403 ? ' (ID o chiave non validi, o permessi mancanti)' : ''));
+  return r.status === 204 ? null : r.json().catch(() => null);
+}
+const S = { prof: VL.get('prof', null), wks: VL.get('wks', []), sel: null, err: '', loading: false, at: VL.get('at', '') };
+async function loadAll() {
+  const c = cred(); if (!c.id || !c.key) { S.err = 'nocred'; renderHome(); return; }
+  S.loading = true; S.err = ''; renderHome();
+  try {
+    const [ss, ev] = await Promise.all([
+      icu('sport-settings'),
+      icu('events?' + new URLSearchParams({ oldest: addDays(iso(new Date()), -1), newest: addDays(iso(new Date()), 7), category: 'WORKOUT', resolve: 'true' }))
+    ]);
+    const list = Array.isArray(ss) ? ss : [];
+    const ride = list.find(s => (s.types || []).some(t => t === 'Ride')) || list.find(s => (s.types || []).some(t => BIKE.includes(t)));
+    if (ride) S.prof = { cp: ride.indoor_ftp || ride.ftp || null, wp: ride.w_prime || null, lthr: ride.lthr || null, maxhr: ride.max_hr || null, hrz: ride.hr_zones || null, pz: ride.power_zones || null, at: new Date().toISOString() };
+    S.wks = (Array.isArray(ev) ? ev : []).filter(e => (e.category || 'WORKOUT') === 'WORKOUT' && (BIKE.includes(e.type) || (e.workout_doc && e.workout_doc.target === 'POWER')))
+      .map(e => ({ id: String(e.id), name: e.name || 'Allenamento', date: (e.start_date_local || '').slice(0, 10), desc: e.description || '', doc: e.workout_doc || null, load: e.icu_training_load || null }))
+      .sort((a, b) => a.date.localeCompare(b.date));
+    S.at = new Date().toLocaleString('it-IT', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+    VL.set('prof', S.prof); VL.set('wks', S.wks); VL.set('at', S.at);
+  } catch (e) { S.err = e instanceof TypeError ? 'Connessione a intervals.icu non riuscita: uso gli ultimi dati salvati.' : e.message; }
+  S.loading = false;
+  const q = new URLSearchParams(location.search).get('ev');
+  if (q && !S.sel) { const w = S.wks.find(x => x.id === q); if (w) S.sel = w.id; }
+  if (!S.sel) { const t = S.wks.find(w => w.date === iso(new Date())); if (t) S.sel = t.id; }
+  renderHome(); syncPending();
+}
+const myCP = () => CFG.cpMan > 0 ? CFG.cpMan : (S.prof && S.prof.cp) || (A.sim ? Math.round(A.sim.cp) : null);
+const myWP = () => CFG.wpMan > 0 ? CFG.wpMan : (S.prof && S.prof.wp) || (A.sim ? Math.round(A.sim.wp) : null);
+const myLTHR = () => (S.prof && S.prof.lthr) || null;
+
+/* ---- workout_doc di intervals.icu → step VeloLab (in % del CP) ---- */
+function docToSteps(doc, cp) {
+  const out = [];
+  if (!doc || !Array.isArray(doc.steps)) return out;
+  const ftp = doc.ftp || cp;
+  const pz = (S.prof && S.prof.pz) || [55, 75, 90, 105, 120, 150, 999];
+  const toW = (v, units) => {
+    if (v == null) return null;
+    if (units === 'w') return v;
+    if (units === '%ftp' || !units) return ftp * v / 100;
+    if (units === 'power_zone') { const z = Math.max(1, Math.round(v)); const lo = z > 1 ? pz[z - 2] : 0, hi = Math.min(pz[z - 1] || lo + 15, 200); return ftp * (lo + hi) / 200; }
+    return null;
+  };
+  const walk = (steps, path) => steps.forEach(st => {
+    if (Array.isArray(st.steps) && st.steps.length) {
+      const n = Math.max(1, st.reps || 1);
+      const base = (st.text || '').replace(/^\s*\d+\s*x\s*$/i, '').replace(/\s*\d+\s*x\s*$/i, '').trim();
+      for (let r = 1; r <= n; r++) walk(st.steps, n > 1 ? (base || 'Ripetuta') + ' ' + r + '/' + n : path);
+      return;
+    }
+    const dur = Math.round(st.duration || 0);
+    const P = st._power || null, pw = st.power || null;
+    let a = null, b = null;
+    if (P && (P.start != null || P.value != null)) { a = P.start ?? P.value; b = P.end ?? P.value ?? a; }
+    else if (pw) {
+      if (pw.units === 'power_zone' && pw.value != null) { const z = Math.max(1, Math.round(pw.value)); const lo = z > 1 ? pz[z - 2] : 0, hi = Math.min(pz[z - 1] || lo + 15, 200); a = ftp * lo / 100; b = ftp * hi / 100; }
+      else { a = toW(pw.start ?? pw.value, pw.units); b = toW(pw.end ?? pw.value, pw.units); }
+    }
+    const free = !!(st.freeride || st.maxeffort) || a == null;
+    const pa = a != null ? a / cp * 100 : null, pb = b != null ? b / cp * 100 : null;
+    const ramp = !free && st.ramp && pa != null && pb != null && Math.abs(pa - pb) > 0.5;
+    let lo = null, hi = null;
+    if (!free) {
+      if (ramp) { lo = Math.min(pa, pb) - CFG.tol; hi = Math.max(pa, pb) + CFG.tol; }
+      else if (Math.abs(pa - pb) > 0.5) { lo = Math.min(pa, pb); hi = Math.max(pa, pb); }
+      else { lo = pa - CFG.tol; hi = pa + CFG.tol; }
+    }
+    const cad = st.cadence ? [st.cadence.start ?? st.cadence.value, st.cadence.end ?? st.cadence.value] : null;
+    const mid = lo != null ? (lo + hi) / 2 : null;
+    let label = st.text || (st.warmup ? 'Riscaldamento' : st.cooldown ? 'Defaticamento' : st.maxeffort ? 'Massimale' : st.freeride ? 'Libero' : mid != null ? ZN(mid) : 'Step');
+    if (path && !st.text) label = path + ' · ' + label; else if (path) label = path + ' · ' + st.text;
+    out.push({ label, dur, lo, hi, ramp: ramp ? [pa, pb] : null, free, cad });
+  });
+  walk(doc.steps, '');
+  return out;
+}
+
+/* ================= sensori Bluetooth ================= */
+const A = { p: 0, c: 0, lastT: 0, hist: [], crank: null, hasCPS: false, cpsCrank: false, pw: null, tr: null, hr: null, bpm: 0, bpmT: 0, sim: null, simT: null, wbal: null };
+const devStatus = d => d ? (d.status === 'on' ? 'on' : 'wait') : '';
+function onData(p, c) {
+  const t = performance.now();
+  if (p != null && isFinite(p)) A.p = Math.max(0, p);
+  if (c != null && isFinite(c)) A.c = Math.max(0, c);
+  A.lastT = t; A.hist.push([t, A.p]);
+  while (A.hist.length && t - A.hist[0][0] > 30000) A.hist.shift();
+  if (R.on && !R.paused && p != null) R.samples.push([Math.round(R.el() * 100) / 100, Math.round(A.p), Math.round(A.c), hrNow()]);
+}
+const hrNow = () => A.bpm > 0 && performance.now() - A.bpmT < 5000 ? A.bpm : null;
+function avg3() { const t = performance.now(); let s = 0, n = 0; for (let k = A.hist.length - 1; k >= 0 && t - A.hist[k][0] <= 3000; k--) { s += A.hist[k][1]; n++; } return n && t - A.lastT < 4000 ? s / n : null; }
+function parseCPS(dv) {
+  let o = 0; const f = dv.getUint16(o, true); o += 2; const p = dv.getInt16(o, true); o += 2;
+  if (f & 1) o += 1; if (f & 4) o += 2; if (f & 16) o += 6;
+  let cad = null; const now = performance.now();
+  if (f & 0x20) A.cpsCrank = true;
+  if ((f & 0x20) && dv.byteLength >= o + 4) {
+    const revs = dv.getUint16(o, true), tEv = dv.getUint16(o + 2, true);
+    if (A.crank) {
+      const dr = (revs - A.crank.revs + 65536) % 65536, dt = (tEv - A.crank.t + 65536) % 65536;
+      if (dr > 0 && dt > 0) { const v = dr / (dt / 1024) * 60; cad = v < 250 ? v : A.c; A.crank = { revs, t: tEv, wall: now }; }
+      else if (now - A.crank.wall > 2500) cad = 0;
+    } else A.crank = { revs, t: tEv, wall: now };
+  }
+  onData(p, cad);
+}
+function parseFTMS(dv) {
+  let o = 0; const f = dv.getUint16(o, true); o += 2;
+  if (!(f & 1)) o += 2; if (f & 2) o += 2;
+  let cad = null; if (f & 4) { cad = dv.getUint16(o, true) / 2; o += 2; }
+  if (f & 8) o += 2; if (f & 16) o += 3; if (f & 32) o += 2;
+  let p = null; if ((f & 64) && dv.byteLength >= o + 2) p = dv.getInt16(o, true);
+  if (A.hasCPS) { if (A.cpsCrank || cad == null) return; onData(null, cad); return; }
+  if (p == null && cad == null) return; onData(p, cad);
+}
+function pick(services, names) {
+  const opt = [0x1818, 0x1826, 'heart_rate'];
+  if (CFG.all) return navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: opt });
+  return navigator.bluetooth.requestDevice({ filters: services.map(s => ({ services: [s] })).concat(names.map(n => ({ namePrefix: n }))), optionalServices: opt });
+}
+function watchLost(dev, holder, sub) {
+  dev.addEventListener('gattserverdisconnected', () => {
+    const h = holder(); if (!h || h.dev !== dev || h.off) return;
+    h.status = 'lost'; renderDevices();
+    let n = 0; const retry = async () => { const x = holder(); if (!x || x.dev !== dev || x.off) return; n++; try { await sub(); x.status = 'on'; renderDevices(); } catch (e) { if (n < 30) setTimeout(retry, 2000); } };
+    setTimeout(retry, 1000);
+  });
+}
+async function connectPower() {
+  if (!btOK()) return;
+  let dev; try { dev = await pick([0x1818, 0x1826], ['ASSIOMA', 'KICKR', 'MD', 'Vector', 'RS']); } catch (e) { return; }
+  stopSim(); if (A.pw) { A.pw.off = true; try { A.pw.dev.gatt.disconnect(); } catch (e) { } }
+  const h = A.pw = { dev, name: dev.name || 'Sensore', status: 'wait' }; renderDevices();
+  const sub = async () => {
+    const srv = await dev.gatt.connect();
+    let cps = null, ftms = null;
+    try { cps = await srv.getPrimaryService(0x1818); } catch (e) { }
+    try { ftms = await srv.getPrimaryService(0x1826); } catch (e) { }
+    if (!cps && !ftms) throw new Error('il dispositivo non trasmette la potenza');
+    A.hasCPS = !!cps; A.cpsCrank = false; A.crank = null;
+    if (cps) { const ch = await cps.getCharacteristic(0x2A63); ch.addEventListener('characteristicvaluechanged', ev => { try { parseCPS(ev.target.value); } catch (x) { } }); await ch.startNotifications(); }
+    if (ftms) {
+      try { const ch = await ftms.getCharacteristic(0x2AD2); ch.addEventListener('characteristicvaluechanged', ev => { try { parseFTMS(ev.target.value); } catch (x) { } }); await ch.startNotifications(); } catch (e) { if (!cps) throw e; }
+      if (!A.tr || A.tr.dev === dev) { try { const cp = await ftms.getCharacteristic(0x2AD9); await setupTrainer(dev, cp); } catch (e) { } }
+    }
+  };
+  watchLost(dev, () => A.pw, sub);
+  try { await sub(); h.status = 'on'; } catch (e) { A.pw = null; alert('Connessione non riuscita: ' + e.message); }
+  renderDevices();
+}
+async function connectTrainer() {
+  if (!btOK()) return;
+  let dev; try { dev = await pick([0x1826], ['KICKR', 'MD']); } catch (e) { return; }
+  if (A.pw && A.pw.dev.id === dev.id) { alert('Questo è già il sensore di potenza: il controllo del rullo è già attivo se il rullo lo permette.'); return; }
+  if (A.tr) { A.tr.off = true; if (A.tr.dev !== (A.pw && A.pw.dev)) try { A.tr.dev.gatt.disconnect(); } catch (e) { } }
+  const sub = async () => { const srv = await dev.gatt.connect(); const f = await srv.getPrimaryService(0x1826); const cp = await f.getCharacteristic(0x2AD9); await setupTrainer(dev, cp); };
+  watchLost(dev, () => A.tr, sub);
+  try { await sub(); } catch (e) { A.tr = null; alert('Il rullo non accetta il controllo (FTMS): ' + e.message); }
+  renderDevices();
+}
+async function setupTrainer(dev, cp) {
+  const tr = { dev, cp, name: dev.name || 'Rullo', status: 'on', q: Promise.resolve(), state: '', err: '' };
+  A.tr = tr;
+  cp.addEventListener('characteristicvaluechanged', ev => { const v = ev.target.value; if (v.byteLength >= 3 && v.getUint8(0) === 0x80 && v.getUint8(2) !== 1) { tr.err = 'comando rifiutato dal rullo'; } });
+  try { await cp.startNotifications(); } catch (e) { }
+  await ftms([0x00]);
+  applyControl(true);
+}
+function ftms(bytes) { const tr = A.tr; if (!tr) return Promise.resolve(); const d = new Uint8Array(bytes); tr.q = tr.q.then(() => tr.cp.writeValueWithResponse ? tr.cp.writeValueWithResponse(d) : tr.cp.writeValue(d)).catch(e => { tr.err = e.message; }); return tr.q; }
+const setSlope = pct => { const g = Math.round(pct * 100); ftms([0x11, 0, 0, g & 255, (g >> 8) & 255, 40, 51]); A.tr.state = 'pendenza ' + pct + '%'; };
+const setErg = w => { w = Math.max(0, Math.round(w)); ftms([0x05, w & 255, (w >> 8) & 255]); A.tr.state = 'ERG ' + w + ' W'; A.tr.erg = w; };
+async function connectHR() {
+  if (!btOK()) return;
+  let dev; try { dev = await pick(['heart_rate'], []); } catch (e) { return; }
+  if (A.hr) { A.hr.off = true; try { A.hr.dev.gatt.disconnect(); } catch (e) { } }
+  const h = A.hr = { dev, name: dev.name || 'Fascia cardio', status: 'wait' }; renderDevices();
+  const sub = async () => {
+    const srv = await dev.gatt.connect(); const s = await srv.getPrimaryService('heart_rate'); const ch = await s.getCharacteristic('heart_rate_measurement');
+    ch.addEventListener('characteristicvaluechanged', ev => { const v = ev.target.value, f = v.getUint8(0), b = (f & 1) ? v.getUint16(1, true) : v.getUint8(1); if (b > 25 && b < 240) { A.bpm = b; A.bpmT = performance.now(); } });
+    await ch.startNotifications();
+  };
+  watchLost(dev, () => A.hr, sub);
+  try { await sub(); h.status = 'on'; } catch (e) { A.hr = null; alert('Connessione alla fascia non riuscita: ' + e.message); }
+  renderDevices();
+}
+function btOK() {
+  if (navigator.bluetooth) return true;
+  alert(/iPhone|iPad|iPod/.test(navigator.userAgent) ? 'Su iPhone e iPad Safari non supporta il Bluetooth: apri questa pagina con l\'app gratuita «Bluefy».' : 'Questo browser non supporta il Bluetooth: usa Chrome o Edge.');
+  return false;
+}
+/* simulatore (modalità prova) */
+function startSim() {
+  const R0 = Math.random;
+  A.sim = { cp: 230 + R0() * 100, wp: 15000 + R0() * 8000, hr: 75, drift: 0 };
+  A.pw = { name: 'Simulatore', status: 'on', dev: { id: 'sim' } };
+  A.simT = setInterval(() => {
+    const s = A.sim, n = () => R0() - .5; let p = s.cp * .45, c = 85 + 4 * n();
+    s.drift = Math.max(-.15, Math.min(.15, s.drift * .995 + n() * .012));
+    if (R.on && !R.paused) { const t = R.target(); if (t) p = t.center * (1 + s.drift) * (1 + .04 * n()); else p = s.cp * .7 * (1 + .1 * n()); c = 90 + 5 * n(); }
+    const hT = Math.min(192, 60 + 110 * Math.pow(Math.max(0, A.p) / s.cp, .85)); s.hr += (hT - s.hr) * .012; A.bpm = Math.round(s.hr); A.bpmT = performance.now();
+    onData(Math.max(0, Math.round(p)), c);
+  }, 250);
+  renderDevices(); renderHome();
+}
+function stopSim() { if (A.simT) clearInterval(A.simT); A.simT = null; if (A.sim) { A.sim = null; A.pw = null; } }
+
+/* W′ residuo */
+setInterval(() => {
+  const cp = R.on ? R.cp : myCP(), wp = R.on ? R.wp : myWP();
+  if (!cp || !wp || !A.pw) { A.wbal = null; return; }
+  const t = performance.now(); let s = 0, n = 0; for (let k = A.hist.length - 1; k >= 0 && t - A.hist[k][0] <= 1000; k--) { s += A.hist[k][1]; n++; }
+  const p = n ? s / n : (t - A.lastT < 3000 ? A.p : 0);
+  if (A.wbal == null) A.wbal = wp;
+  if (R.paused) return;
+  if (p > cp) A.wbal -= p - cp; else A.wbal += (wp - A.wbal) * (cp - p) / wp;
+  A.wbal = Math.max(-wp, Math.min(wp, A.wbal));
+}, 1000);
+
+/* ================= esecuzione allenamento ================= */
+let AC = null;
+function beep(f = 880, d = .12, v = .2) { if (!CFG.beep) return; try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); const o = AC.createOscillator(), g = AC.createGain(); o.type = 'square'; o.frequency.value = f; g.gain.value = v; o.connect(g); g.connect(AC.destination); o.start(); o.stop(AC.currentTime + d); } catch (e) { } }
+let WL = null; async function wake(on) { try { if (on && 'wakeLock' in navigator) WL = await navigator.wakeLock.request('screen'); else if (!on && WL) { await WL.release(); WL = null; } } catch (e) { } }
+const R = {
+  on: false, paused: false, acc: 0, resumeAt: 0, off: 0, steps: [], wk: null, cp: null, wp: null, int: 100, samples: [], laps: [], k: -1, out: 0, stats: null, timer: null, lastTick: 0, beepKey: '', mode: 'erg',
+  el() { return this.acc + (this.on && !this.paused ? (performance.now() - this.resumeAt) / 1000 : 0); },
+  at() { // step corrente
+    let t = this.el() + this.off, acc = 0;
+    for (let k = 0; k < this.steps.length; k++) { const d = this.steps[k].dur; if (!d) return { k, el: t - acc, rem: null }; if (t < acc + d) return { k, el: t - acc, rem: acc + d - t }; acc += d; }
+    return null;
+  },
+  target() { // target in watt dello step corrente
+    const st = this.at(); if (!st || !this.cp) return null; const s = this.steps[st.k]; if (s.free || s.lo == null) return null;
+    const f = this.int / 100 * this.cp / 100;
+    if (s.ramp && s.dur) { const c = s.ramp[0] + (s.ramp[1] - s.ramp[0]) * Math.min(1, st.el / s.dur); return { lo: (c - CFG.tol) * f, hi: (c + CFG.tol) * f, center: c * f }; }
+    return { lo: s.lo * f, hi: s.hi * f, center: (s.lo + s.hi) / 2 * f };
+  }
+};
+function applyControl(force) {
+  if (!A.tr || A.tr.status !== 'on') return;
+  const mode = R.on ? R.mode : 'none';
+  if (mode === 'none') { if (force) { A.tr.state = 'libero'; } return; }
+  const st = R.on ? R.at() : null, s = st ? R.steps[st.k] : null, t = R.target();
+  if (!R.on || !st) { if (R.on && R.cp) setErg(R.cp * .5); return; }
+  if (mode === 'erg' && t && !s.free && !R.paused) { if (force || !A.tr.erg || Math.abs(A.tr.erg - t.center) >= 3) setErg(t.center); }
+  else if (force || A.tr.erg) { A.tr.erg = null; setSlope(CFG.slope); }
+}
+function startRun(wk) {
+  const cp = myCP();
+  if (!A.pw) { alert('Collega prima il misuratore di potenza o il rullo.'); return; }
+  const steps = wk.free ? [{ label: 'Pedalata libera', dur: 0, lo: null, hi: null, free: true }] : docToSteps(wk.doc, cp || 250);
+  if (!steps.length) { alert('Questo allenamento non ha step leggibili: usa «Pedalata libera».'); return; }
+  if (!cp && !wk.free && !confirm('CP/FTP non disponibile su intervals.icu: niente target in watt né colori. Iniziare comunque?')) return;
+  beep(660, .05, .01);
+  Object.assign(R, { on: true, paused: false, acc: 0, resumeAt: performance.now(), lastTick: performance.now(), off: 0, steps, wk, cp, wp: myWP(), int: 100, samples: [], laps: [], k: -1, out: 0, beepKey: '', mode: A.tr ? CFG.mode : 'none', startedAt: new Date(),
+    stats: { tot: 0, ok: 0, hrS: 0, hrT: 0, hrMax: 0, wMin: null, steps: steps.map(() => ({ t: 0, e: 0, tot: 0, ok: 0 })) } });
+  A.wbal = null;
+  $('homev').style.display = 'none'; $('endv').style.display = 'none'; $('runv').style.display = 'block';
+  buildRun(); R.timer = setInterval(tick, 250); wake(true); tick();
+}
+function tick() {
+  if (!R.on) return;
+  const now = performance.now(), dt = Math.min(1, (now - R.lastTick) / 1000); R.lastTick = now;
+  const st = R.at();
+  if (!st) { finishRun(); return; }
+  if (st.k !== R.k) {
+    if (R.k >= 0) { const l = R.laps[R.laps.length - 1]; if (l) l.end_s = R.el(); }
+    R.laps.push({ start_s: R.el(), end_s: null, k: st.k });
+    R.k = st.k; R.out = 0; applyControl(true);
+    if (R.el() > .5) beep(R.steps[st.k].lo >= 95 || R.steps[st.k].free ? 1320 : 660, .4, .22);
+  } else if (Math.floor(now / 2000) !== R.ctl) { R.ctl = Math.floor(now / 2000); applyControl(false); }
+  if (!R.paused) {
+    if (st.rem != null) { const s = Math.ceil(st.rem); if (s <= 3 && s >= 1 && R.beepKey !== st.k + '_' + s) { R.beepKey = st.k + '_' + s; beep(880, .12, .2); } }
+    const ev = evalState(st), S2 = R.stats, ss = S2.steps[st.k];
+    ss.t += dt; ss.e += A.p * dt;
+    const h = hrNow(); if (h) { S2.hrS += h * dt; S2.hrT += dt; if (h > S2.hrMax) S2.hrMax = h; }
+    if (A.wbal != null && (S2.wMin == null || A.wbal < S2.wMin)) S2.wMin = A.wbal;
+    if (ev.state === 'ok' || ev.state === 'near' || ev.state === 'bad') { S2.tot += dt; ss.tot += dt; if (ev.state !== 'bad') { S2.ok += dt; ss.ok += dt; R.out = 0; } else R.out += dt; } else R.out = 0;
+  }
+  renderRun(st);
+}
+function evalState(st) {
+  const p3 = avg3(), t = R.target(), s = R.steps[st.k];
+  if (!t || R.paused) return { state: 'none', p3, t };
+  if (p3 == null) return { state: 'nodata', p3, t };
+  if (st.el < 5) return { state: 'grace', p3, t };
+  const m = Math.max(5, .15 * (t.hi - t.lo));
+  const state = (p3 < t.lo || p3 > t.hi) ? 'bad' : (p3 < t.lo + m || p3 > t.hi - m) ? 'near' : 'ok';
+  return { state, p3, t };
+}
+function buildRun() {
+  $('runv').innerHTML = `
+  <div class="run" id="rc">
+   <div class="rhead"><div style="min-width:0"><div class="xs mu" id="rwk"></div><div class="rstep" id="rst"></div><div class="rnext" id="rnx"></div></div>
+    <div class="rtime"><span id="rtm">0:00</span><small id="rtl">fine step</small></div></div>
+   <div class="rmain"><div class="rpow"><span id="rp">--</span><small>W</small></div><div class="rtarget"><div class="xs mu">Target</div><b id="rtg">–</b><div class="sm mu" id="rtp"></div></div></div>
+   <div class="gauge"><div class="gband" id="gb"></div><div class="gmark" id="gm"></div></div>
+   <div class="rgrid">
+    <div class="rg"><label>Cadenza</label><span id="rcad">--</span> <small class="mu">rpm</small></div>
+    <div class="rg"><label>Freq. cardiaca</label><span id="rhr" style="color:#e2556b">--</span> <small class="mu" id="rhz"></small></div>
+    <div class="rg"><label>W′ residuo</label><span id="rwb" style="font-size:18px">–</span><div class="wbar"><div id="rwbb"></div></div></div>
+    <div class="rg"><label>Nel range</label><span id="rir">–</span></div>
+   </div>
+   <canvas id="rprof" style="height:64px;margin-top:12px"></canvas>
+   <div class="row xs mu" style="justify-content:space-between;margin-top:6px"><span>Trascorso <b id="rel">0:00</b></span><span id="rtrs"></span></div>
+  </div>
+  <div class="ctrl">
+   <button class="btn sec" id="rpause">⏸ Pausa</button>
+   <button class="btn sec" id="rnext">Step successivo ⏭</button>
+   <button class="btn red" id="rstop">■ Termina</button>
+  </div>
+  <div class="card" style="margin-top:0"><div class="row" style="justify-content:space-between">
+   <div class="intbox"><span class="sm mu">Intensità</span><button class="btn sec sm" id="rim">−</button><b id="riv">100%</b><button class="btn sec sm" id="rip">+</button></div>
+   <div class="row"><span class="sm mu">Rullo</span><select id="rmode" style="padding:8px;border-radius:10px;border:1px solid var(--ln);background:var(--bg);color:var(--tx);font:inherit">
+    <option value="erg">ERG sul target</option><option value="slope">Pendenza fissa</option><option value="none">Nessun controllo</option></select></div>
+  </div></div>`;
+  $('rwk').textContent = R.wk.name + (R.cp ? ' · CP ' + R.cp + ' W' : '');
+  $('rmode').value = R.mode; $('rmode').disabled = !A.tr;
+  $('rmode').onchange = e => { R.mode = e.target.value; CFG.mode = R.mode; saveCfg(); applyControl(true); };
+  $('rim').onclick = () => { R.int = Math.max(50, R.int - 5); applyControl(true); };
+  $('rip').onclick = () => { R.int = Math.min(150, R.int + 5); applyControl(true); };
+  $('rpause').onclick = () => {
+    if (!R.paused) { R.acc = R.el(); R.paused = true; $('rpause').textContent = '▶ Riprendi'; if (A.tr && R.mode === 'erg' && R.cp) setErg(R.cp * .4); }
+    else { R.resumeAt = performance.now(); R.lastTick = performance.now(); R.paused = false; $('rpause').textContent = '⏸ Pausa'; applyControl(true); }
+  };
+  $('rnext').onclick = () => { const st = R.at(); if (!st) return; if (st.rem == null) { const d = R.steps.slice(0, st.k).reduce((a, x) => a + x.dur, 0); R.steps[st.k].dur = Math.max(1, Math.ceil(R.el() + R.off - d)); } else R.off += st.rem + .01; tick(); };
+  $('rstop').onclick = () => { if (confirm('Terminare l\'allenamento?')) finishRun(); };
+}
+function renderRun(st) {
+  const s = R.steps[st.k], nx = R.steps[st.k + 1], ev = evalState(st), t = ev.t;
+  const rc = $('rc'); rc.className = 'run' + (ev.state === 'ok' ? ' ok' : ev.state === 'near' ? ' near' : ev.state === 'bad' ? (R.out > 5 ? ' bad blink' : ' bad') : '');
+  $('rst').textContent = (R.paused ? '⏸ ' : '') + s.label + (s.free ? ' · libero' : '') + (s.cad ? ` · ${s.cad[0]}${s.cad[1] !== s.cad[0] ? '–' + s.cad[1] : ''} rpm` : '');
+  $('rnx').textContent = nx ? 'Poi: ' + nx.label + (nx.dur ? ' · ' + fmt(nx.dur) : '') + (nx.lo != null && R.cp ? ' · ' + Math.round(nx.lo * R.int / 100 * R.cp / 100) + '–' + Math.round(nx.hi * R.int / 100 * R.cp / 100) + ' W' : '') : 'Ultimo step';
+  $('rtm').textContent = st.rem != null ? fmt(Math.ceil(st.rem)) : fmt(st.el); $('rtl').textContent = st.rem != null ? 'fine step' : 'step a tempo libero';
+  $('rp').textContent = r0(ev.p3);
+  $('rtg').textContent = t ? Math.round(t.lo) + '–' + Math.round(t.hi) + ' W' : s.free ? 'libero' : '–';
+  $('rtp').textContent = t && R.cp ? Math.round(t.lo / R.cp * 100) + '–' + Math.round(t.hi / R.cp * 100) + '% CP' + (R.int !== 100 ? ' (intensità ' + R.int + '%)' : '') : '';
+  $('riv').textContent = R.int + '%';
+  $('rcad').textContent = A.pw ? r0(A.c) : '--';
+  const h = hrNow(); $('rhr').textContent = h || '--'; const lt = myLTHR(); $('rhz').textContent = h && lt ? hrZone(h, lt) : '';
+  const wp = R.wp; if (A.wbal != null && wp) { const pc = Math.max(0, A.wbal / wp * 100); $('rwb').textContent = (Math.max(0, A.wbal) / 1000).toFixed(1) + ' kJ · ' + Math.round(pc) + '%'; const b = $('rwbb'); b.style.width = pc + '%'; b.style.background = pc < 25 ? 'var(--r)' : pc < 50 ? 'var(--y)' : '#4aa3ff'; } else $('rwb').textContent = '–';
+  $('rir').textContent = R.stats.tot > 0 ? Math.round(R.stats.ok / R.stats.tot * 100) + '%' : '–';
+  $('rel').textContent = fmt(R.el());
+  $('rtrs').textContent = A.tr ? 'Rullo: ' + (A.tr.state || '') + (A.tr.err ? ' ⚠' : '') : '';
+  const gb = $('gb'), gm = $('gm');
+  if (t) {
+    const vmin = t.lo * .6, vmax = Math.max(t.hi * 1.4, t.lo + 60), pc = v => Math.max(0, Math.min(100, (v - vmin) / (vmax - vmin) * 100));
+    gb.style.display = 'block'; gb.style.left = pc(t.lo) + '%'; gb.style.width = (pc(t.hi) - pc(t.lo)) + '%';
+    if (ev.p3 != null) { gm.style.display = 'block'; gm.style.left = pc(ev.p3) + '%'; } else gm.style.display = 'none';
+  } else { gb.style.display = 'none'; gm.style.display = 'none'; }
+  if (Math.floor(performance.now() / 1000) !== R.pk) { R.pk = Math.floor(performance.now() / 1000); drawProfile($('rprof'), R.steps, R.el() + R.off); }
+}
+const HZ = [80, 89, 93, 99, 102, 106];
+const hrZone = (h, lt) => { const p = h / lt * 100, n = ['Z1', 'Z2', 'Z3', 'Z4', 'Z5a', 'Z5b']; const k = HZ.findIndex(x => p <= x + .999); return k < 0 ? 'Z5c' : n[k]; };
+function finishRun() {
+  if (!R.on) return;
+  R.acc = R.el(); R.on = false; R.paused = false; clearInterval(R.timer);
+  const l = R.laps[R.laps.length - 1]; if (l && l.end_s == null) l.end_s = R.acc;
+  if (A.tr && A.tr.status === 'on' && R.cp) setErg(R.cp * .5);
+  wake(false); beep(440, .6, .2);
+  $('runv').style.display = 'none'; renderEnd();
+}
+
+/* ================= fine allenamento e invio ================= */
+let END = { rpe: null, feel: null, sent: null };
+function summary() {
+  const S2 = R.stats, t = S2.steps.reduce((a, x) => a + x.t, 0), en = S2.steps.reduce((a, x) => a + x.e, 0);
+  return { t: R.acc || t, avg: t ? en / t : null, kj: en / 1000, inr: S2.tot > 0 ? S2.ok / S2.tot * 100 : null, hrA: S2.hrT ? S2.hrS / S2.hrT : null, hrM: S2.hrMax || null, wMin: S2.wMin != null && R.wp ? Math.max(0, S2.wMin) / R.wp * 100 : null };
+}
+function renderEnd() {
+  END = { rpe: null, feel: null, sent: null };
+  const s = summary(), v = $('endv'); v.style.display = 'block';
+  v.innerHTML = `<div class="card"><div class="ct">Allenamento terminato</div><div style="font-size:19px;font-weight:700">${esc(R.wk.name)}</div>
+   <div class="tiles" style="margin-top:10px">
+    <div class="tile"><div class="tl">Durata</div><div class="tv">${fmt(s.t)}</div></div>
+    <div class="tile"><div class="tl">Potenza media</div><div class="tv">${r0(s.avg)} <small>W${R.cp && s.avg ? ' · ' + Math.round(s.avg / R.cp * 100) + '%' : ''}</small></div></div>
+    <div class="tile"><div class="tl">Nel range</div><div class="tv">${s.inr != null ? Math.round(s.inr) + '%' : '–'}</div></div>
+    <div class="tile"><div class="tl">Lavoro</div><div class="tv">${r0(s.kj)} <small>kJ</small></div></div>
+    <div class="tile"><div class="tl">FC media / max</div><div class="tv">${s.hrA ? Math.round(s.hrA) + ' / ' + s.hrM : '–'}</div></div>
+    <div class="tile"><div class="tl">W′ minimo</div><div class="tv">${s.wMin != null ? Math.round(s.wMin) + '%' : '–'}</div></div>
+   </div>
+   <canvas id="echart" style="height:220px;margin-top:12px"></canvas></div>
+  <div class="card"><div class="ct">Com'è andata?</div>
+   <div class="sm mu">Fatica percepita (RPE 1 = molto facile, 10 = massimale)</div><div class="stars" id="rpe">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => `<button data-v="${n}">${n}</button>`).join('')}</div>
+   <div class="sm mu" style="margin-top:10px">Sensazioni (1 = pessime, 5 = ottime)</div><div class="stars" id="feel">${[1, 2, 3, 4, 5].map(n => `<button data-v="${n}">${n}</button>`).join('')}</div>
+   <div class="sm mu" style="margin-top:10px">Note per il coach (facoltative)</div><input id="enote" maxlength="300" style="width:100%;padding:10px;border:1px solid var(--ln);border-radius:10px;background:var(--bg);color:var(--tx);font:inherit">
+  </div>
+  <div class="card"><div class="row"><button class="btn" id="esend" style="flex:1">⬆ Invia a intervals.icu</button><button class="btn sec" id="efit">⬇ Scarica FIT</button><button class="btn sec" id="ehome">Chiudi</button></div><div class="sm" id="emsg" style="margin-top:8px"></div></div>`;
+  // grafico potenza / target
+  const bins = new Map(); for (const x of R.samples) { const k = Math.floor(x[0]); const b = bins.get(k) || [0, 0]; b[0] += x[1]; b[1]++; bins.set(k, b); }
+  const arr = [...bins.entries()].sort((a, b) => a[0] - b[0]).map(([k, b]) => [k / 60, b[0] / b[1]]);
+  const sm = []; let q = [], sum = 0; for (const p of arr) { q.push(p); sum += p[1]; if (q.length > 5) sum -= q.shift()[1]; sm.push([p[0], sum / q.length]); }
+  const lo = [], hi = []; if (R.cp) R.laps.forEach(l => { const s2 = R.steps[l.k]; if (!s2 || s2.lo == null) { lo.push(null); hi.push(null); return; } const f = R.cp / 100; const a = s2.ramp ? s2.ramp[0] : (s2.lo + s2.hi) / 2, b = s2.ramp ? s2.ramp[1] : a; const w = s2.ramp ? CFG.tol : (s2.hi - s2.lo) / 2; lo.push([l.start_s / 60, (a - w) * f], [l.end_s / 60, (b - w) * f], null); hi.push([l.start_s / 60, (a + w) * f], [l.end_s / 60, (b + w) * f], null); });
+  drawChart($('echart'), { series: [{ color: '#3ecf8e', points: hi, width: 1.5, dash: [4, 3] }, { color: '#3ecf8e', points: lo, width: 1.5, dash: [4, 3] }, { color: '#0f6e68', points: sm, width: 2 }], xLabel: 'minuti', yLabel: 'W', xMin: 0, yMin: 0 });
+  const stars = (id, key) => $(id).querySelectorAll('button').forEach(b => b.onclick = () => { END[key] = +b.dataset.v; $(id).querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); });
+  stars('rpe', 'rpe'); stars('feel', 'feel');
+  $('efit').onclick = () => { const f = makeFIT(); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([f], { type: 'application/octet-stream' })); a.download = fitName(); a.click(); };
+  $('ehome').onclick = () => { if (!END.sent && !confirm('Non hai inviato l\'allenamento a intervals.icu. Chiudere comunque? (lo trovi tra quelli da inviare)')) return; if (!END.sent) queue(); goHome(); };
+  $('esend').onclick = sendNow;
+}
+const fitName = () => 'VeloLab_' + iso(R.startedAt) + '_' + R.startedAt.toTimeString().slice(0, 5).replace(':', '') + '.fit';
+function makeFIT() { return buildFIT({ start: R.startedAt, samples: R.samples, laps: R.laps.map(l => ({ start_s: l.start_s, end_s: l.end_s })) }); }
+const b64 = u8 => { let s = ''; for (let i = 0; i < u8.length; i += 8192) s += String.fromCharCode.apply(null, u8.subarray(i, i + 8192)); return btoa(s); };
+const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+function pendingItem() { const s = summary(); return { id: 'p' + R.startedAt.getTime(), name: R.wk.name + ' · VeloLab', desc: descText(s), file: fitName(), fit: b64(makeFIT()), rpe: END.rpe, feel: END.feel, when: R.startedAt.toISOString() }; }
+function descText(s) {
+  const note = ($('enote') && $('enote').value.trim()) || '';
+  return [`Allenamento eseguito sui rulli con VeloLab.`, R.cp ? `CP/FTP usato: ${R.cp} W.` : '', s.inr != null ? `Tempo nel range: ${Math.round(s.inr)}%.` : '', R.int !== 100 ? `Intensità modificata dall'atleta: ${R.int}%.` : '', s.wMin != null ? `W′ minimo: ${Math.round(s.wMin)}%.` : '', note ? 'Note: ' + note : ''].filter(Boolean).join(' ');
+}
+function queue(item) { const L = VL.get('pending', []); const it = item || pendingItem(); if (!L.some(x => x.id === it.id)) L.push(it); VL.set('pending', L.slice(-10)); }
+async function upload(it) {
+  const fd = new FormData(); fd.append('file', new Blob([unb64(it.fit)], { type: 'application/octet-stream' }), it.file);
+  const j = await icu('activities?' + new URLSearchParams({ name: it.name, description: it.desc }), { method: 'POST', body: fd });
+  const aid = j && (j.id || (Array.isArray(j.activities) && j.activities[0] && j.activities[0].id) || (Array.isArray(j) && j[0] && j[0].id));
+  if (aid && (it.rpe || it.feel)) {
+    const body = {}; if (it.rpe) body.icu_rpe = it.rpe; if (it.feel) body.feel = it.feel;
+    try { await fetch('https://intervals.icu/api/v1/activity/' + encodeURIComponent(aid), { method: 'PUT', headers: Object.assign(authH(), { 'Content-Type': 'application/json' }), body: JSON.stringify(body) }); } catch (e) { }
+  }
+  return aid || true;
+}
+async function sendNow() {
+  const it = pendingItem(); $('esend').disabled = true; $('emsg').textContent = 'Invio a intervals.icu…';
+  try { await upload(it); END.sent = true; $('emsg').innerHTML = '<span style="color:var(--g)">✓ Allenamento inviato: lo trovi su intervals.icu e il coach lo vede subito.</span>'; $('esend').textContent = '✓ Inviato'; VL.set('pending', VL.get('pending', []).filter(x => x.id !== it.id)); }
+  catch (e) { queue(it); END.sent = 'queued'; $('esend').disabled = false; $('emsg').innerHTML = `<span style="color:var(--r)">Non inviato: ${esc(e instanceof TypeError ? 'connessione non riuscita' : e.message)}.</span> L'allenamento è salvato su questo dispositivo: riprova più tardi dalla pagina Rulli, oppure scarica il FIT.`; }
+}
+async function syncPending() {
+  const L = VL.get('pending', []); if (!L.length || !cred().key) { renderPending(); return; }
+  for (const it of L) { try { await upload(it); VL.set('pending', VL.get('pending', []).filter(x => x.id !== it.id)); } catch (e) { break; } }
+  renderPending();
+}
+function renderPending() { const el = $('pend'); if (!el) return; const L = VL.get('pending', []); el.innerHTML = L.length ? `<div class="banner">⏳ ${L.length} ${L.length === 1 ? 'allenamento non ancora inviato' : 'allenamenti non ancora inviati'} a intervals.icu. <button class="btn sm" id="retryp">Invia ora</button></div>` : ''; if (L.length) $('retryp').onclick = syncPending; }
+function goHome() { $('endv').style.display = 'none'; $('runv').style.display = 'none'; $('homev').style.display = 'block'; renderHome(); }
+
+/* ================= pagina iniziale ================= */
+function renderHome() {
+  const v = $('homev'); if (R.on || $('endv').style.display === 'block') return;
+  $('hi').textContent = 'Rulli' + (AP.get('name') ? ' · ' + AP.get('name').split(' ')[0] : '');
+  $('dt').textContent = new Date().toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' });
+  let bn = '';
+  if (!navigator.bluetooth) bn += `<div class="banner bad">${/iPhone|iPad|iPod/.test(navigator.userAgent) ? 'Su iPhone e iPad Safari non può collegarsi ai sensori Bluetooth. Installa l\'app gratuita <b>Bluefy</b> dall\'App Store e apri questa pagina da lì.' : 'Questo browser non supporta il Bluetooth: usa Chrome o Edge (computer o Android).'}</div>`;
+  if (S.err === 'nocred') bn += `<div class="banner">Per leggere i tuoi allenamenti serve il collegamento a intervals.icu: inserisci ID e chiave nelle impostazioni ⚙️ (sono gli stessi dell'app).</div>`;
+  else if (S.err) bn += `<div class="banner bad">${esc(S.err)}</div>`;
+  $('banner').innerHTML = bn + '<div id="pend"></div>';
+  renderPending();
+  const cp = myCP(), wp = myWP(), p = S.prof || {};
+  const wks = S.wks.filter(w => w.date >= iso(new Date()) || w.date === addDays(iso(new Date()), -1));
+  const sel = S.sel === 'free' ? { id: 'free', name: 'Pedalata libera', free: true } : S.wks.find(w => w.id === S.sel);
+  v.innerHTML = `
+  <div class="card"><div class="ct">Sensori</div><div id="devs"></div></div>
+  <div class="card"><div class="ct">I tuoi valori <span class="xs" style="text-transform:none;letter-spacing:0">${S.loading ? 'aggiorno…' : S.at ? 'da intervals.icu · ' + esc(S.at) : ''}</span></div>
+   <div class="tiles">
+    <div class="tile"><div class="tl">CP / FTP</div><div class="tv">${cp || '–'} <small>W</small></div></div>
+    <div class="tile"><div class="tl">W′</div><div class="tv">${wp ? (wp / 1000).toFixed(1) : '–'} <small>kJ</small></div></div>
+    <div class="tile"><div class="tl">FC soglia</div><div class="tv">${p.lthr || '–'} <small>bpm</small></div></div>
+    <div class="tile"><div class="tl">FC max</div><div class="tv">${p.maxhr || '–'} <small>bpm</small></div></div>
+   </div>${CFG.cpMan > 0 ? '<div class="xs mu" style="margin-top:6px">CP inserito a mano nelle impostazioni.</div>' : ''}</div>
+  <div class="card"><div class="ct">Allenamenti dal coach <button class="btn sec sm" id="reload">↻ Aggiorna</button></div>
+   ${wks.length ? wks.map(w => `<div class="wk ${S.sel === w.id ? 'on' : ''}" data-w="${esc(w.id)}"><div class="row" style="justify-content:space-between"><b>🚴 ${esc(w.name)}</b><span class="pill">${w.date === iso(new Date()) ? 'oggi' : new Date(w.date + 'T12:00:00').toLocaleDateString('it-IT', { weekday: 'short', day: 'numeric', month: 'short' })}</span></div>
+     <div class="xs mu">${w.doc && w.doc.duration ? fdur(w.doc.duration) : ''}${w.load ? ' · carico ' + Math.round(w.load) : ''}</div></div>`).join('') : `<div class="sm mu">${S.loading ? 'Carico…' : 'Nessun allenamento in bici nel calendario dei prossimi 7 giorni.'}</div>`}
+   <div class="wk ${S.sel === 'free' ? 'on' : ''}" data-w="free"><b>🚲 Pedalata libera</b><div class="xs mu">Registra senza target, poi invia a intervals.icu</div></div>
+  </div>
+  ${sel ? `<div class="card"><div class="ct">${esc(sel.name)}</div>${sel.free ? '<div class="sm">Pedala come vuoi: la registrazione si ferma quando premi «Termina».</div>' : previewHTML(sel, cp)}
+   <p style="margin:12px 0 0"><button class="btn" id="go" style="width:100%;font-size:17px;padding:14px">▶ Inizia</button></p></div>` : ''}`;
+  renderDevices();
+  v.querySelectorAll('[data-w]').forEach(x => x.onclick = () => { S.sel = x.dataset.w; renderHome(); });
+  $('reload').onclick = loadAll;
+  if ($('go')) $('go').onclick = () => startRun(sel);
+  if (sel && !sel.free) drawProfile($('pprof'), docToSteps(sel.doc, cp || 250), null, true);
+}
+function previewHTML(w, cp) {
+  const st = docToSteps(w.doc, cp || 250);
+  if (!st.length) return `<div class="sm mu">L'allenamento non ha step strutturati leggibili.</div>${w.desc ? `<pre class="sm" style="white-space:pre-wrap;font:inherit">${esc(w.desc.slice(0, 600))}</pre>` : ''}`;
+  const tot = st.reduce((a, s) => a + s.dur, 0);
+  return `<canvas id="pprof" style="height:110px"></canvas><div class="xs mu" style="margin:6px 0">${st.length} step · ${fmt(tot)}${cp ? '' : ' · CP non disponibile: watt non calcolabili'}</div>
+   <details><summary class="sm" style="color:var(--ac);cursor:pointer">Vedi gli step</summary><table style="margin-top:6px"><tr><th>Step</th><th>Durata</th><th>Target</th></tr>${st.map(s => `<tr><td>${esc(s.label)}</td><td>${s.dur ? fmt(s.dur) : 'libera'}</td><td>${s.free || s.lo == null ? 'libero' : cp ? (s.ramp ? Math.round(s.ramp[0] * cp / 100) + '→' + Math.round(s.ramp[1] * cp / 100) + ' W' : Math.round(s.lo * cp / 100) + '–' + Math.round(s.hi * cp / 100) + ' W') : Math.round(s.lo) + '–' + Math.round(s.hi) + '%'}</td></tr>`).join('')}</table></details>`;
+}
+function renderDevices() {
+  const el = $('devs'); if (!el) return;
+  const row = (ic, title, d, sub, btn, act) => `<div class="dev"><div class="ic">${ic}</div><div class="nm"><b>${title}</b><span class="xs mu">${sub}</span></div><span class="dot ${devStatus(d)}"></span><button class="btn sec sm" data-dev="${act}">${btn}</button></div>`;
+  const pw = A.pw, tr = A.tr, hr = A.hr;
+  el.innerHTML = row('⚡', 'Potenza e cadenza', pw, pw ? esc(pw.name) + (pw.status === 'lost' ? ' · riconnessione…' : '') + ' · <span id="lv"></span>' : 'pedali, pedivella o rullo smart', pw ? 'Cambia' : 'Collega', 'pw')
+    + row('🎛️', 'Controllo rullo', tr, tr ? esc(tr.name) + (tr.dev === (pw && pw.dev) ? ' (stesso dispositivo)' : '') : (pw && !A.sim ? 'facoltativo: per ERG e pendenza' : 'facoltativo'), tr ? 'Cambia' : 'Collega', 'tr')
+    + row('❤️', 'Fascia cardio', hr, hr ? esc(hr.name) + ' · <span id="lh"></span>' : (A.sim ? 'simulata' : 'facoltativa'), hr ? 'Cambia' : 'Collega', 'hr')
+    + (CFG.sim ? `<div class="row" style="margin-top:8px"><button class="btn sec sm" data-dev="sim">${A.sim ? 'Ferma simulatore' : 'Usa il simulatore (prova)'}</button></div>` : '');
+  el.querySelectorAll('[data-dev]').forEach(b => b.onclick = () => ({ pw: connectPower, tr: connectTrainer, hr: connectHR, sim: () => { if (A.sim) { stopSim(); renderHome(); } else startSim(); } })[b.dataset.dev]());
+}
+setInterval(() => { const a = $('lv'); if (a) a.textContent = (performance.now() - A.lastT < 3000 ? r0(avg3()) + ' W · ' + r0(A.c) + ' rpm' : 'nessun dato'); const h = $('lh'); if (h) h.textContent = hrNow() ? hrNow() + ' bpm' : 'nessun dato'; }, 500);
+
+/* ================= impostazioni ================= */
+function openSheet() {
+  $('sin').innerHTML = `<h2 style="margin-top:0">Impostazioni rulli</h2>
+   <label>ID atleta intervals.icu</label><input id="s-id" value="${esc(AP.get('id'))}" placeholder="i12345">
+   <label>Chiave API intervals.icu</label><input id="s-key" type="password" value="${esc(AP.get('key'))}" autocomplete="off">
+   <div class="xs mu">Sono gli stessi dati dell'app: se li hai già inseriti lì, li trovi qui.</div>
+   <label>Tolleranza per gli step con un solo valore (± % del CP)</label><input id="s-tol" type="number" min="1" max="10" step="0.5" value="${CFG.tol}">
+   <label>Controllo rullo predefinito</label><select id="s-mode"><option value="erg">ERG sul target</option><option value="slope">Pendenza fissa</option><option value="none">Nessun controllo</option></select>
+   <label>Pendenza per gli step liberi e la modalità pendenza (%)</label><input id="s-slope" type="number" min="-5" max="15" step="0.5" value="${CFG.slope}">
+   <label>CP impostato a mano (W) <span class="xs">lascia vuoto per usare quello di intervals.icu</span></label><input id="s-cp" type="number" value="${CFG.cpMan || ''}">
+   <label>W′ impostato a mano (kJ)</label><input id="s-wp" type="number" step="0.1" value="${CFG.wpMan ? CFG.wpMan / 1000 : ''}">
+   <label class="chk"><input type="checkbox" id="s-beep" ${CFG.beep ? 'checked' : ''}> Segnali acustici ai cambi di step</label>
+   <label class="chk"><input type="checkbox" id="s-all" ${CFG.all ? 'checked' : ''}> Mostra tutti i dispositivi Bluetooth (se il sensore non compare)</label>
+   <label class="chk"><input type="checkbox" id="s-sim" ${CFG.sim ? 'checked' : ''}> Modalità prova con simulatore</label>
+   <p style="display:flex;gap:8px;margin-top:20px"><button class="btn" id="s-save">Salva</button><button class="btn sec" id="s-close">Chiudi</button></p>`;
+  $('s-mode').value = CFG.mode; $('sheet').classList.add('on');
+  $('s-close').onclick = () => $('sheet').classList.remove('on');
+  $('s-save').onclick = () => {
+    const nid = $('s-id').value.trim(), nkey = $('s-key').value.trim(), ch = nid !== AP.get('id') || nkey !== AP.get('key');
+    AP.set('id', nid); AP.set('key', nkey);
+    Object.assign(CFG, { tol: Math.max(1, +$('s-tol').value || 3), mode: $('s-mode').value, slope: +$('s-slope').value || 0, cpMan: +$('s-cp').value || 0, wpMan: (+$('s-wp').value || 0) * 1000, beep: $('s-beep').checked, all: $('s-all').checked, sim: $('s-sim').checked });
+    saveCfg(); $('sheet').classList.remove('on'); if (ch) loadAll(); else renderHome();
+  };
+}
+$('gear').onclick = openSheet;
+$('fs').onclick = async () => { try { if (document.fullscreenElement) await document.exitFullscreen(); else await document.documentElement.requestFullscreen({ navigationUI: 'hide' }); } catch (e) { } };
+window.addEventListener('beforeunload', e => { if (R.on) { e.preventDefault(); e.returnValue = ''; } });
+window.addEventListener('resize', () => { if (!R.on && $('pprof')) renderHome(); });
+
+/* ================= grafici ================= */
+const themeC = () => matchMedia('(prefers-color-scheme: dark)').matches
+  ? { bg: '#18221f', grid: '#263331', axis: '#4d5d5b', txt: '#9bb0ae', title: '#e8f0ee', band: 'rgba(214,69,69,.10)' }
+  : { bg: '#ffffff', grid: '#e7edec', axis: '#9aa8a8', txt: '#68797b', title: '#18282a', band: 'rgba(214,69,69,.10)' };
+function niceStep(range, n) {
+  const raw = range / n, p = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / p;
+  return (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * p;
+}
+function drawChart(cv, o) {
+  if (!cv) return;
+  const dpr = Math.max(1, window.devicePixelRatio || 1);
+  const W = o.w || cv.clientWidth || 600, H = o.h || cv.clientHeight || 300;
+  cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+  const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const T = themeC();
+  g.fillStyle = T.bg; g.fillRect(0, 0, W, H);
+  const m = { l: 58, r: 18, t: o.title ? 38 : 16, b: 44 };
+  let legY = o.title ? 22 : m.t + 8;
+  if (o.title && o.legend && o.legend.length) {
+    g.font = '600 13px system-ui,sans-serif'; const tw = g.measureText(o.title).width;
+    g.font = '12px system-ui,sans-serif'; const lw = o.legend.reduce((s, it) => s + g.measureText(it.name).width + 36, 0);
+    if (12 + tw + 24 + lw > W - m.r) { m.t = 56; legY = 42; }
+  }
+  let xmn = Infinity, xmx = -Infinity, ymn = Infinity, ymx = -Infinity, any = false;
+  for (const s of o.series) for (const p of s.points) {
+    if (!p || p[1] == null || !isFinite(p[0]) || !isFinite(p[1])) continue;
+    any = true;
+    if (p[0] < xmn) xmn = p[0]; if (p[0] > xmx) xmx = p[0];
+    if (p[1] < ymn) ymn = p[1]; if (p[1] > ymx) ymx = p[1];
+  }
+  if (o.title) { g.fillStyle = T.title; g.font = '600 13px system-ui,sans-serif'; g.textAlign = 'left'; g.fillText(o.title, 12, 22); }
+  if (!any) { g.fillStyle = T.txt; g.font = '13px system-ui'; g.textAlign = 'center'; g.fillText('Nessun dato', W / 2, H / 2); return; }
+  let x0 = o.xMin ?? xmn, x1 = o.xMax ?? xmx, y0 = o.yMin ?? Math.min(0, ymn), y1 = o.yMax ?? (ymx + (ymx - y0) * 0.08);
+  if (x1 <= x0) x1 = x0 + 1; if (y1 <= y0) y1 = y0 + 1;
+  const xs = niceStep(x1 - x0, o.xTicks || 8), ys = niceStep(y1 - y0, o.yTicks || 6);
+  if (o.niceX !== false) { x0 = Math.floor(x0 / xs) * xs; x1 = Math.ceil(x1 / xs) * xs; }
+  y0 = Math.floor(y0 / ys) * ys; y1 = Math.ceil(y1 / ys) * ys;
+  const pw = W - m.l - m.r, ph = H - m.t - m.b;
+  const X = v => m.l + (v - x0) / (x1 - x0) * pw, Y = v => m.t + ph - (v - y0) / (y1 - y0) * ph;
+  // bands
+  if (o.bands) for (const b of o.bands) {
+    const a = Math.max(x0, b[0]), z = Math.min(x1, b[1]); if (z <= a) continue;
+    g.fillStyle = b[2] || T.band; g.fillRect(X(a), m.t, X(z) - X(a), ph);
+  }
+  // grid
+  g.font = '11px system-ui,sans-serif'; g.lineWidth = 1;
+  const xf = o.xFmt || (v => +v.toFixed(6) + ''), yf = o.yFmt || (v => +v.toFixed(6) + '');
+  g.textAlign = 'right'; g.textBaseline = 'middle';
+  for (let v = y0; v <= y1 + ys * 1e-6; v += ys) {
+    g.strokeStyle = T.grid; g.beginPath(); g.moveTo(m.l, Y(v) + .5); g.lineTo(W - m.r, Y(v) + .5); g.stroke();
+    g.fillStyle = T.txt; g.fillText(yf(v), m.l - 6, Y(v));
+  }
+  g.textAlign = 'center'; g.textBaseline = 'top';
+  for (let v = x0; v <= x1 + xs * 1e-6; v += xs) {
+    g.strokeStyle = T.grid; g.beginPath(); g.moveTo(X(v) + .5, m.t); g.lineTo(X(v) + .5, m.t + ph); g.stroke();
+    g.fillStyle = T.txt; g.fillText(xf(v), X(v), m.t + ph + 6);
+  }
+  g.strokeStyle = T.axis; g.beginPath(); g.moveTo(m.l + .5, m.t); g.lineTo(m.l + .5, m.t + ph); g.lineTo(W - m.r, m.t + ph + .5); g.stroke();
+  // axis titles
+  g.fillStyle = T.txt; g.font = '12px system-ui,sans-serif';
+  if (o.xLabel) { g.textAlign = 'center'; g.textBaseline = 'bottom'; g.fillText(o.xLabel, m.l + pw / 2, H - 4); }
+  if (o.yLabel) { g.save(); g.translate(14, m.t + ph / 2); g.rotate(-Math.PI / 2); g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(o.yLabel, 0, 0); g.restore(); }
+  // series
+  g.save(); g.beginPath(); g.rect(m.l, m.t - 2, pw + 2, ph + 4); g.clip();
+  for (const s of o.series) {
+    g.strokeStyle = s.color; g.fillStyle = s.color; g.globalAlpha = s.alpha ?? 1;
+    g.lineWidth = s.width || 2; g.setLineDash(s.dash || []); g.lineJoin = 'round';
+    if (s.mode === 'scatter') {
+      const r = s.r || 3.5;
+      for (const p of s.points) {
+        if (!p || p[1] == null || !isFinite(p[1])) continue;
+        g.beginPath(); g.arc(X(p[0]), Y(p[1]), r, 0, Math.PI * 2);
+        if (s.hollow) { g.lineWidth = 1.6; g.stroke(); } else g.fill();
+      }
+    } else {
+      g.beginPath(); let pen = false;
+      for (const p of s.points) {
+        if (!p || p[1] == null || !isFinite(p[1])) { pen = false; continue; }
+        if (pen) g.lineTo(X(p[0]), Y(p[1])); else { g.moveTo(X(p[0]), Y(p[1])); pen = true; }
+      }
+      g.stroke();
+    }
+    g.globalAlpha = 1; g.setLineDash([]);
+  }
+  g.restore();
+  // legend
+  if (o.legend && o.legend.length) {
+    g.font = '12px system-ui,sans-serif'; g.textBaseline = 'middle'; g.textAlign = 'left';
+    let x = W - m.r; const y = legY;
+    const items = o.legend.slice().reverse();
+    for (const it of items) {
+      const w = g.measureText(it.name).width;
+      x -= w; g.fillStyle = T.txt; g.fillText(it.name, x, y);
+      x -= 20; g.strokeStyle = it.color; g.fillStyle = it.color; g.lineWidth = 2.5; g.setLineDash(it.dash || []);
+      if (it.dot) { g.beginPath(); g.arc(x + 8, y, 4, 0, 7); g.fill(); }
+      else { g.beginPath(); g.moveTo(x, y); g.lineTo(x + 16, y); g.stroke(); }
+      g.setLineDash([]); x -= 16;
+    }
+  }
+}
+
+function drawProfile(cv, steps, cursor, axes) {
+  if (!cv) return;
+  const dpr = Math.max(1, window.devicePixelRatio || 1), W = cv.clientWidth || 300, H = cv.clientHeight || 60;
+  cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+  const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const T = themeC(); g.fillStyle = T.bg; g.fillRect(0, 0, W, H);
+  const durs = steps.map(s => s.dur || 300), tot = durs.reduce((a, b) => a + b, 0); if (!tot) return;
+  const ml = axes ? 36 : 0, mb = axes ? 18 : 0, pw = W - ml - 2, ph = H - mb - 4;
+  const top = Math.max(130, ...steps.map(s => s.free ? 150 : (s.hi || 0))) * 1.05;
+  const X = t => ml + t / tot * pw, Y = p => 4 + ph - p / top * ph;
+  if (axes) { g.font = '11px system-ui'; g.fillStyle = T.txt; g.textAlign = 'right'; g.textBaseline = 'middle'; for (const p of [50, 100, 150]) if (p < top) { g.strokeStyle = T.grid; g.beginPath(); g.moveTo(ml, Y(p)); g.lineTo(W, Y(p)); g.stroke(); g.fillText(p + '%', ml - 4, Y(p)); } }
+  let acc = 0;
+  steps.forEach((s, i) => {
+    const x0 = X(acc), x1 = X(acc + durs[i]);
+    if (s.free || s.lo == null) { g.fillStyle = T.grid; g.fillRect(x0, Y(150 > top ? top : 150), Math.max(1, x1 - x0 - .5), Y(0) - Y(150 > top ? top : 150)); }
+    else if (s.ramp) {
+      g.fillStyle = ZC((s.ramp[0] + s.ramp[1]) / 2); g.globalAlpha = .9;
+      g.beginPath(); g.moveTo(x0, Y(0)); g.lineTo(x0, Y(s.ramp[0])); g.lineTo(x1 - .5, Y(s.ramp[1])); g.lineTo(x1 - .5, Y(0)); g.fill(); g.globalAlpha = 1;
+    } else {
+      const c = ZC((s.lo + s.hi) / 2); g.fillStyle = c; g.globalAlpha = .35; g.fillRect(x0, Y(s.hi), Math.max(1, x1 - x0 - .5), Y(0) - Y(s.hi)); g.globalAlpha = .95; g.fillRect(x0, Y(s.lo), Math.max(1, x1 - x0 - .5), Y(0) - Y(s.lo)); g.globalAlpha = 1;
+    }
+    acc += durs[i];
+  });
+  g.strokeStyle = T.axis; g.setLineDash([4, 4]); g.beginPath(); g.moveTo(ml, Y(100)); g.lineTo(W, Y(100)); g.stroke(); g.setLineDash([]);
+  if (cursor != null) { g.fillStyle = T.title; g.fillRect(X(Math.min(cursor, tot)) - 1, 0, 2, H - mb); }
+}
+
+renderHome(); loadAll();
+</script></body></html>
