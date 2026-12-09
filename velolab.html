@@ -365,10 +365,24 @@ function parseFTMS(dv) {
   if (A.hasCPS) { if (A.cpsCrank || cad == null) return; onData(null, cad); return; }
   if (p == null && cad == null) return; onData(p, cad);
 }
-function pick(services, names) {
-  const opt = [0x1818, 0x1826, 'heart_rate'];
-  if (CFG.all) return navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: opt });
-  return navigator.bluetooth.requestDevice({ filters: services.map(s => ({ services: [s] })).concat(names.map(n => ({ namePrefix: n }))), optionalServices: opt });
+const UU = n => '0000' + n.toString(16).padStart(4, '0') + '-0000-1000-8000-00805f9b34fb';
+const SV = { cps: UU(0x1818), ftms: UU(0x1826), hr: UU(0x180D), cpm: UU(0x2A63), ibd: UU(0x2AD2), fcp: UU(0x2AD9), hrm: UU(0x2A37) };
+const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const cancelled = e => e && (e.name === 'NotFoundError' || e.name === 'AbortError') && /cancel|annull|chooser|selected|no device/i.test(e.message || '');
+async function pick(services, names) {
+  const opt = [SV.cps, SV.ftms, SV.hr];
+  const all = () => navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: opt });
+  if (CFG.all || IOS) return all();   // su iPhone/iPad (Bluefy) i filtri non sono affidabili: mostro tutti i dispositivi
+  try { return await navigator.bluetooth.requestDevice({ filters: services.map(s => ({ services: [s] })).concat(names.map(n => ({ namePrefix: n }))), optionalServices: opt }); }
+  catch (e) {
+    if (cancelled(e)) throw e;
+    // alcuni browser (es. Bluefy) rifiutano i filtri: riprovo mostrando tutti i dispositivi
+    return all();
+  }
+}
+function btErr(e, what) {
+  if (cancelled(e)) return;
+  alert('Non riesco a collegare ' + what + ': ' + (e && e.message ? e.message : e) + '\n\nControlla che il Bluetooth sia acceso e che le altre app (Zwift, app dei pedali o del rullo) siano chiuse. Su iPhone/iPad: Impostazioni → Bluefy → Bluetooth attivo.');
 }
 function watchLost(dev, holder, sub) {
   dev.addEventListener('gattserverdisconnected', () => {
@@ -380,20 +394,20 @@ function watchLost(dev, holder, sub) {
 }
 async function connectPower() {
   if (!btOK()) return;
-  let dev; try { dev = await pick([0x1818, 0x1826], ['ASSIOMA', 'KICKR', 'MD', 'Vector', 'RS']); } catch (e) { return; }
+  let dev; try { dev = await pick([SV.cps, SV.ftms], ['ASSIOMA', 'KICKR', 'MD', 'Vector', 'RS']); } catch (e) { btErr(e, 'il sensore di potenza'); return; }
   stopSim(); if (A.pw) { A.pw.off = true; try { A.pw.dev.gatt.disconnect(); } catch (e) { } }
   const h = A.pw = { dev, name: dev.name || 'Sensore', status: 'wait' }; renderDevices();
   const sub = async () => {
     const srv = await dev.gatt.connect();
     let cps = null, ftms = null;
-    try { cps = await srv.getPrimaryService(0x1818); } catch (e) { }
-    try { ftms = await srv.getPrimaryService(0x1826); } catch (e) { }
+    try { cps = await srv.getPrimaryService(SV.cps); } catch (e) { }
+    try { ftms = await srv.getPrimaryService(SV.ftms); } catch (e) { }
     if (!cps && !ftms) throw new Error('il dispositivo non trasmette la potenza');
     A.hasCPS = !!cps; A.cpsCrank = false; A.crank = null;
-    if (cps) { const ch = await cps.getCharacteristic(0x2A63); ch.addEventListener('characteristicvaluechanged', ev => { try { parseCPS(ev.target.value); } catch (x) { } }); await ch.startNotifications(); }
+    if (cps) { const ch = await cps.getCharacteristic(SV.cpm); ch.addEventListener('characteristicvaluechanged', ev => { try { parseCPS(ev.target.value); } catch (x) { } }); await ch.startNotifications(); }
     if (ftms) {
-      try { const ch = await ftms.getCharacteristic(0x2AD2); ch.addEventListener('characteristicvaluechanged', ev => { try { parseFTMS(ev.target.value); } catch (x) { } }); await ch.startNotifications(); } catch (e) { if (!cps) throw e; }
-      if (!A.tr || A.tr.dev === dev) { try { const cp = await ftms.getCharacteristic(0x2AD9); await setupTrainer(dev, cp); } catch (e) { } }
+      try { const ch = await ftms.getCharacteristic(SV.ibd); ch.addEventListener('characteristicvaluechanged', ev => { try { parseFTMS(ev.target.value); } catch (x) { } }); await ch.startNotifications(); } catch (e) { if (!cps) throw e; }
+      if (!A.tr || A.tr.dev === dev) { try { const cp = await ftms.getCharacteristic(SV.fcp); await setupTrainer(dev, cp); } catch (e) { } }
     }
   };
   watchLost(dev, () => A.pw, sub);
@@ -402,10 +416,10 @@ async function connectPower() {
 }
 async function connectTrainer() {
   if (!btOK()) return;
-  let dev; try { dev = await pick([0x1826], ['KICKR', 'MD']); } catch (e) { return; }
+  let dev; try { dev = await pick([SV.ftms], ['KICKR', 'MD']); } catch (e) { btErr(e, 'il rullo'); return; }
   if (A.pw && A.pw.dev.id === dev.id) { alert('Questo è già il sensore di potenza: il controllo del rullo è già attivo se il rullo lo permette.'); return; }
   if (A.tr) { A.tr.off = true; if (A.tr.dev !== (A.pw && A.pw.dev)) try { A.tr.dev.gatt.disconnect(); } catch (e) { } }
-  const sub = async () => { const srv = await dev.gatt.connect(); const f = await srv.getPrimaryService(0x1826); const cp = await f.getCharacteristic(0x2AD9); await setupTrainer(dev, cp); };
+  const sub = async () => { const srv = await dev.gatt.connect(); const f = await srv.getPrimaryService(SV.ftms); const cp = await f.getCharacteristic(SV.fcp); await setupTrainer(dev, cp); };
   watchLost(dev, () => A.tr, sub);
   try { await sub(); } catch (e) { A.tr = null; alert('Il rullo non accetta il controllo (FTMS): ' + e.message); }
   renderDevices();
@@ -424,11 +438,11 @@ function slopeFor(s) { const T = R.wk && R.wk.test; if (T && s && HARDT(s.ttype)
 const setErg = w => { w = Math.max(0, Math.round(w)); ftms([0x05, w & 255, (w >> 8) & 255]); A.tr.state = 'ERG ' + w + ' W'; A.tr.erg = w; };
 async function connectHR() {
   if (!btOK()) return;
-  let dev; try { dev = await pick(['heart_rate'], []); } catch (e) { return; }
+  let dev; try { dev = await pick([SV.hr], []); } catch (e) { btErr(e, 'la fascia cardio'); return; }
   if (A.hr) { A.hr.off = true; try { A.hr.dev.gatt.disconnect(); } catch (e) { } }
   const h = A.hr = { dev, name: dev.name || 'Fascia cardio', status: 'wait' }; renderDevices();
   const sub = async () => {
-    const srv = await dev.gatt.connect(); const s = await srv.getPrimaryService('heart_rate'); const ch = await s.getCharacteristic('heart_rate_measurement');
+    const srv = await dev.gatt.connect(); const s = await srv.getPrimaryService(SV.hr); const ch = await s.getCharacteristic(SV.hrm);
     ch.addEventListener('characteristicvaluechanged', ev => { const v = ev.target.value, f = v.getUint8(0), b = (f & 1) ? v.getUint16(1, true) : v.getUint8(1); if (b > 25 && b < 240) { A.bpm = b; A.bpmT = performance.now(); } });
     await ch.startNotifications();
   };
@@ -438,7 +452,7 @@ async function connectHR() {
 }
 function btOK() {
   if (navigator.bluetooth) return true;
-  alert(/iPhone|iPad|iPod/.test(navigator.userAgent) ? 'Su iPhone e iPad Safari non supporta il Bluetooth: apri questa pagina con l\'app gratuita «Bluefy».' : 'Questo browser non supporta il Bluetooth: usa Chrome o Edge.');
+  alert(IOS ? 'Su iPhone e iPad Safari non supporta il Bluetooth: apri questa pagina con l\'app gratuita «Bluefy».' : 'Questo browser non supporta il Bluetooth: usa Chrome o Edge.');
   return false;
 }
 /* simulatore (modalità prova) */
@@ -748,10 +762,11 @@ function descText(s) {
 function queue(item) { const L = VL.get('pending', []); const it = item || pendingItem(); if (!L.some(x => x.id === it.id)) L.push(it); VL.set('pending', L.slice(-10)); }
 async function upload(it) {
   const fd = new FormData(); fd.append('file', new Blob([unb64(it.fit)], { type: 'application/octet-stream' }), it.file);
-  const j = await icu('activities?' + new URLSearchParams({ name: it.name, description: it.desc }), { method: 'POST', body: fd });
+  const j = await icu('activities?' + new URLSearchParams({ name: it.name, description: it.desc, external_id: 'velolab-' + it.id }), { method: 'POST', body: fd });
   const aid = j && (j.id || (Array.isArray(j.activities) && j.activities[0] && j.activities[0].id) || (Array.isArray(j) && j[0] && j[0].id));
-  if (aid && (it.rpe || it.feel)) {
-    const body = {}; if (it.rpe) body.icu_rpe = it.rpe; if (it.feel) body.feel = it.feel;
+  const L = VL.get('sent', []); L.unshift({ name: it.name, when: it.when, aid: aid || null, at: new Date().toISOString() }); VL.set('sent', L.slice(0, 8));
+  if (aid) {
+    const body = { name: it.name, description: it.desc }; if (it.rpe) body.icu_rpe = it.rpe; if (it.feel) body.feel = it.feel;
     try { await fetch('https://intervals.icu/api/v1/activity/' + encodeURIComponent(aid), { method: 'PUT', headers: Object.assign(authH(), { 'Content-Type': 'application/json' }), body: JSON.stringify(body) }); } catch (e) { }
   }
   return aid || true;
@@ -766,7 +781,7 @@ async function syncPending() {
   for (const it of L) { try { await upload(it); VL.set('pending', VL.get('pending', []).filter(x => x.id !== it.id)); } catch (e) { break; } }
   renderPending();
 }
-function renderPending() { const el = $('pend'); if (!el) return; const L = VL.get('pending', []); el.innerHTML = L.length ? `<div class="banner">⏳ ${L.length} ${L.length === 1 ? 'allenamento non ancora inviato' : 'allenamenti non ancora inviati'} a intervals.icu. <button class="btn sm" id="retryp">Invia ora</button></div>` : ''; if (L.length) $('retryp').onclick = syncPending; }
+function renderPending() { const el = $('pend'); if (!el) return; const L = VL.get('pending', []), Sx = VL.get('sent', []); el.innerHTML = (Sx.length ? `<div class="banner ok">✓ Ultimo invio a intervals.icu: <b>${esc(Sx[0].name)}</b> il ${new Date(Sx[0].at).toLocaleString('it-IT', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}${Sx[0].aid ? ` · <a href="https://intervals.icu/activities/${encodeURIComponent(Sx[0].aid)}" target="_blank" rel="noopener">apri</a>` : ''}</div>` : '') + (L.length ? `<div class="banner">⏳ ${L.length} ${L.length === 1 ? 'allenamento non ancora inviato' : 'allenamenti non ancora inviati'} a intervals.icu. <button class="btn sm" id="retryp">Invia ora</button></div>` : ''); if (L.length) $('retryp').onclick = syncPending; }
 function goHome() { $('endv').style.display = 'none'; $('runv').style.display = 'none'; $('homev').style.display = 'block'; renderHome(); }
 
 /* ================= pagina iniziale ================= */
@@ -844,8 +859,19 @@ function openSheet() {
    <label class="chk"><input type="checkbox" id="s-beep" ${CFG.beep ? 'checked' : ''}> Segnali acustici ai cambi di step</label>
    <label class="chk"><input type="checkbox" id="s-all" ${CFG.all ? 'checked' : ''}> Mostra tutti i dispositivi Bluetooth (se il sensore non compare)</label>
    <label class="chk"><input type="checkbox" id="s-sim" ${CFG.sim ? 'checked' : ''}> Modalità prova con simulatore</label>
+   <p style="margin-top:14px"><button class="btn sec sm" id="s-diag">Verifica Bluetooth</button></p><div class="xs" id="s-diagr" style="white-space:pre-wrap"></div>
    <p style="display:flex;gap:8px;margin-top:20px"><button class="btn" id="s-save">Salva</button><button class="btn sec" id="s-close">Chiudi</button></p>`;
   $('s-mode').value = CFG.mode; $('sheet').classList.add('on');
+  $('s-diag').onclick = async () => {
+    const out = [];
+    out.push('Browser: ' + (/Bluefy/i.test(navigator.userAgent) ? 'Bluefy' : IOS ? 'Safari/iOS (NON supporta il Bluetooth: usa Bluefy)' : /Edg\//.test(navigator.userAgent) ? 'Edge' : /Chrome/.test(navigator.userAgent) ? 'Chrome' : 'altro'));
+    out.push('Web Bluetooth: ' + (navigator.bluetooth ? 'presente' : 'NON presente'));
+    if (navigator.bluetooth && navigator.bluetooth.getAvailability) { try { out.push('Bluetooth del dispositivo: ' + ((await navigator.bluetooth.getAvailability()) ? 'disponibile' : 'spento o non autorizzato')); } catch (e) { out.push('Disponibilità: non verificabile'); } }
+    out.push('ID e chiave intervals.icu: ' + (cred().id && cred().key ? 'inseriti' : 'MANCANTI'));
+    out.push('Pagina: ' + location.href.split('?')[0]);
+    out.push(navigator.userAgent);
+    $('s-diagr').textContent = out.join('\n') + '\n\nSe hai problemi, fai uno screenshot di questo riquadro e mandalo al coach.';
+  };
   $('s-close').onclick = () => $('sheet').classList.remove('on');
   $('s-save').onclick = () => {
     const nid = $('s-id').value.trim(), nkey = $('s-key').value.trim(), ch = nid !== AP.get('id') || nkey !== AP.get('key');
