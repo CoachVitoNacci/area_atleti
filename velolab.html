@@ -633,7 +633,7 @@ function renderRun(st) {
   }
   $('riv').textContent = R.int + '%';
   $('rcad').textContent = A.pw ? r0(A.c) : '--';
-  const h = hrNow(); $('rhr').textContent = h || '--'; const lt = myLTHR(); $('rhz').textContent = h && lt ? hrZone(h, lt) : '';
+  const h = hrNow(); $('rhr').textContent = h || '--'; const lt = myLTHR(); $('rhz').textContent = h && (lt || (S.prof && S.prof.hrz)) ? hrZone(h, lt) : '';
   const wp = R.wp; if (A.wbal != null && wp) { const pc = Math.max(0, A.wbal / wp * 100); $('rwb').textContent = (Math.max(0, A.wbal) / 1000).toFixed(1) + ' kJ · ' + Math.round(pc) + '%'; const b = $('rwbb'); b.style.width = pc + '%'; b.style.background = pc < 25 ? 'var(--r)' : pc < 50 ? 'var(--y)' : '#4aa3ff'; } else $('rwb').textContent = '–';
   $('rir').textContent = R.stats.tot > 0 ? Math.round(R.stats.ok / R.stats.tot * 100) + '%' : '–';
   $('rel').textContent = fmt(R.el());
@@ -646,8 +646,11 @@ function renderRun(st) {
   } else { gb.style.display = 'none'; gm.style.display = 'none'; }
   if (Math.floor(performance.now() / 1000) !== R.pk) { R.pk = Math.floor(performance.now() / 1000); drawProfile($('rprof'), R.steps, R.el() + R.off); }
 }
-const HZ = [80, 89, 93, 99, 102, 106];
-const hrZone = (h, lt) => { const p = h / lt * 100, n = ['Z1', 'Z2', 'Z3', 'Z4', 'Z5a', 'Z5b']; const k = HZ.findIndex(x => p <= x + .999); return k < 0 ? 'Z5c' : n[k]; };
+// zone cardio: quelle impostate dal coach su intervals.icu (limiti in bpm); in mancanza, 5 zone sulla FC soglia
+const hrZone = (h, lt) => {
+  const z = S.prof && Array.isArray(S.prof.hrz) && S.prof.hrz.length ? S.prof.hrz : [80, 89, 93, 99].map(p => lt * p / 100).concat([999]);
+  const k = z.findIndex(x => h <= x); return 'Z' + ((k < 0 ? z.length - 1 : k) + 1);
+};
 function finishRun() {
   if (!R.on) return;
   R.acc = R.el(); R.on = false; R.paused = false; clearInterval(R.timer);
