@@ -264,10 +264,15 @@ async function loadAll() {
     ]);
     const list = Array.isArray(ss) ? ss : [];
     const ride = list.find(s => (s.types || []).some(t => t === 'Ride')) || list.find(s => (s.types || []).some(t => BIKE.includes(t)));
-    if (ride) S.prof = { cp: ride.indoor_ftp || ride.ftp || null, wp: ride.w_prime || null, lthr: ride.lthr || null, maxhr: ride.max_hr || null, hrz: ride.hr_zones || null, pz: ride.power_zones || null, at: new Date().toISOString() };
+    // peso: dal profilo intervals.icu o dall'ultimo peso registrato (wellness)
+    let kg = null, kgSrc = '', kgDate = '';
+    try { const a = await fetch('https://intervals.icu/api/v1/athlete/' + encodeURIComponent(cred().id), { headers: authH() }).then(r => r.ok ? r.json() : null); kg = a && (a.icu_weight || a.weight) || null; if (kg) kgSrc = 'profilo intervals.icu'; } catch (e) { }
+    try { const w = await icu('wellness?' + new URLSearchParams({ oldest: addDays(iso(new Date()), -60), newest: iso(new Date()) })); const last = (Array.isArray(w) ? w : []).filter(x => x.weight > 0).sort((a, b) => String(b.id).localeCompare(String(a.id)))[0]; if (last) { kg = last.weight; kgSrc = 'del ' + new Date(String(last.id) + 'T12:00:00').toLocaleDateString('it-IT'); kgDate = String(last.id); } } catch (e) { }
+    if (ride) S.prof = { cp: ride.indoor_ftp || ride.ftp || null, wp: ride.w_prime || null, lthr: ride.lthr || null, maxhr: ride.max_hr || null, hrz: ride.hr_zones || null, pz: ride.power_zones || null, at: new Date().toISOString(), kg: kg && kg > 25 && kg < 200 ? Math.round(kg * 10) / 10 : null, kgSrc, kgDate };
     S.wks = (Array.isArray(ev) ? ev : []).filter(e => (e.category || 'WORKOUT') === 'WORKOUT' && (parseTestTag(e.description) || BIKE.includes(e.type) || (e.workout_doc && e.workout_doc.target === 'POWER')))
       .map(e => ({ id: String(e.id), name: e.name || 'Allenamento', date: (e.start_date_local || '').slice(0, 10), desc: e.description || '', doc: e.workout_doc || null, load: e.icu_training_load || null, test: parseTestTag(e.description) }))
       .sort((a, b) => a.date.localeCompare(b.date));
+    const mine = VL.get('kgToday', null); if (mine && mine.date === iso(new Date()) && S.prof) { S.prof.kg = mine.kg; S.prof.kgSrc = 'inserito oggi'; S.prof.kgDate = mine.date; }
     S.at = new Date().toLocaleString('it-IT', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
     VL.set('prof', S.prof); VL.set('wks', S.wks); VL.set('at', S.at);
   } catch (e) { S.err = e instanceof TypeError ? 'Connessione a intervals.icu non riuscita: uso gli ultimi dati salvati.' : e.message; }
@@ -690,12 +695,13 @@ function analyzeTest() {
   }
   if (longest) { const h = R.samples.filter(x => x[3] && x[0] >= longest.l.start_s + longest.dur / 2 && x[0] < longest.l.end_s).map(x => x[3]); if (h.length >= 10) res.fcThr = Math.round(h.reduce((a, b) => a + b, 0) / h.length); }
   let mx = null; R.samples.forEach(x => { if (x[3] && (!mx || x[3] > mx)) mx = x[3]; }); res.fcMax = mx;
+  if (S.prof && S.prof.kg) res.weight = S.prof.kg;
   return res;
 }
 function resultHTML(r) {
   if (!r) return '';
   const tiles = [];
-  if (r.cp) tiles.push(['CP', r.cp + ' <small>W</small>'], ['W′', (r.wp / 1000).toFixed(1) + ' <small>kJ</small>']);
+  if (r.cp) tiles.push(['CP', r.cp + ' <small>W' + (r.weight ? ' · ' + (r.cp / r.weight).toFixed(2) + ' W/kg' : '') + '</small>'], ['W′', (r.wp / 1000).toFixed(1) + ' <small>kJ</small>']);
   if (r.pmax) tiles.push(['Pmax sprint', r.pmax + ' <small>W</small>'], ['Cadenza ottimale', r.copt + ' <small>rpm</small>']);
   else if (r.peak) tiles.push(['Picco sprint', r.peak[1] + ' <small>W</small>']);
   if (r.fcThr) tiles.push(['FC soglia stimata', r.fcThr + ' <small>bpm</small>']);
@@ -809,6 +815,7 @@ function renderHome() {
     <div class="tile"><div class="tl">W′</div><div class="tv">${wp ? (wp / 1000).toFixed(1) : '–'} <small>kJ</small></div></div>
     <div class="tile"><div class="tl">FC soglia</div><div class="tv">${p.lthr || '–'} <small>bpm</small></div></div>
     <div class="tile"><div class="tl">FC max</div><div class="tv">${p.maxhr || '–'} <small>bpm</small></div></div>
+    <div class="tile" style="grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;gap:8px"><div><div class="tl">Peso</div><div class="tv">${p.kg ? String(p.kg).replace('.', ',') : '–'} <small>kg${p.kg && cp ? ' · CP ' + (cp / p.kg).toFixed(2).replace('.', ',') + ' W/kg' : ''}</small></div><div class="xs mu">${p.kg ? esc(p.kgSrc || '') : 'non inserito su intervals.icu'}</div></div><button class="btn sec sm" id="kgEdit">${p.kg ? 'Modifica' : 'Inserisci'}</button></div>
    </div>${CFG.cpMan > 0 ? '<div class="xs mu" style="margin-top:6px">CP inserito a mano nelle impostazioni.</div>' : ''}</div>
   <div class="card"><div class="ct">Allenamenti dal coach <button class="btn sec sm" id="reload">↻ Aggiorna</button></div>
    ${wks.length ? wks.map(w => `<div class="wk ${S.sel === w.id ? 'on' : ''}" data-w="${esc(w.id)}"><div class="row" style="justify-content:space-between"><b>${w.test ? '🧪' : '🚴'} ${esc(w.name)}</b><span class="pill"${w.test ? ' style="background:#fde3e0;color:#a5282f"' : ''}>${w.test ? 'TEST · ' : ''}${w.date === iso(new Date()) ? 'oggi' : new Date(w.date + 'T12:00:00').toLocaleDateString('it-IT', { weekday: 'short', day: 'numeric', month: 'short' })}</span></div>
@@ -820,7 +827,8 @@ function renderHome() {
   renderDevices();
   v.querySelectorAll('[data-w]').forEach(x => x.onclick = () => { S.sel = x.dataset.w; renderHome(); });
   $('reload').onclick = loadAll;
-  if ($('go')) $('go').onclick = () => startRun(sel);
+  if ($('go')) $('go').onclick = () => sel.test ? askWeight(true, () => startRun(sel)) : startRun(sel);
+  if ($('kgEdit')) $('kgEdit').onclick = () => askWeight(false);
   if (sel && !sel.free) drawProfile($('pprof'), sel.test ? testSteps(sel.test, cp) : docToSteps(sel.doc, cp || 250), null, true);
 }
 function previewHTML(w, cp) {
@@ -847,6 +855,39 @@ function renderDevices() {
   el.querySelectorAll('[data-dev]').forEach(b => b.onclick = () => ({ pw: connectPower, tr: connectTrainer, hr: connectHR, sim: () => { if (A.sim) { stopSim(); renderHome(); } else startSim(); } })[b.dataset.dev]());
 }
 setInterval(() => { const a = $('lv'); if (a) a.textContent = (performance.now() - A.lastT < 3000 ? r0(avg3()) + ' W · ' + r0(A.c) + ' rpm' : 'nessun dato'); const h = $('lh'); if (h) h.textContent = hrNow() ? hrNow() + ' bpm' : 'nessun dato'; }, 500);
+
+/* ================= peso ================= */
+function askWeight(forTest, then) {
+  const p = S.prof || {}, cur = p.kg || '';
+  $('sin').innerHTML = `<h2 style="margin-top:0">${forTest ? 'Prima del test: il tuo peso di oggi' : 'Il tuo peso'}</h2>
+   <p class="sm mu">${forTest ? 'Serve per calcolare il CP in W/kg. Controlla il valore e correggilo se è cambiato.' : 'Se lo modifichi viene salvato su intervals.icu come peso di oggi.'}</p>
+   <label>Peso (kg)</label><input id="kgIn" type="text" inputmode="decimal" autocomplete="off" value="${cur ? String(cur).replace('.', ',') : ''}" placeholder="es. 70,5" style="font-size:22px">
+   <div class="xs mu" style="margin-top:4px">${cur ? 'Ultimo dato: ' + String(cur).replace('.', ',') + ' kg (' + esc(p.kgSrc || '') + ')' : 'Nessun peso trovato su intervals.icu.'}</div>
+   <div class="sm" id="kgMsg" style="margin-top:8px"></div>
+   <p style="display:flex;gap:8px;margin-top:18px;flex-wrap:wrap"><button class="btn" id="kgOk">${forTest ? 'Conferma e inizia' : 'Salva'}</button><button class="btn sec" id="kgNo">${forTest ? 'Inizia senza peso' : 'Annulla'}</button></p>`;
+  $('sheet').classList.add('on');
+  const close = () => $('sheet').classList.remove('on');
+  $('kgNo').onclick = () => { close(); if (forTest && then) then(); };
+  $('kgOk').onclick = async () => {
+    const v = Math.round(parseFloat(String($('kgIn').value).replace(',', '.')) * 10) / 10;
+    if (!(v >= 30 && v <= 180)) { $('kgMsg').textContent = 'Inserisci un peso valido (tra 30 e 180 kg).'; return; }
+    const changed = v !== p.kg || p.kgDate !== iso(new Date());
+    S.prof = Object.assign(S.prof || {}, { kg: v, kgSrc: 'inserito oggi', kgDate: iso(new Date()) }); VL.set('prof', S.prof);
+    if (changed) {
+      VL.set('kgToday', { date: iso(new Date()), kg: v });
+      saveWeightICU(v);   // in background: non blocca l'inizio del test
+    }
+    close(); renderHome(); if (forTest && then) then();
+  };
+}
+async function saveWeightICU(v) {
+  if (!cred().id || !cred().key) return;
+  try {
+    await icu('wellness/' + iso(new Date()), { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ weight: v }) });
+    S.kgMsg = '✓ Peso salvato su intervals.icu'; VL.set('kgToday', { date: iso(new Date()), kg: v, sent: true });
+  } catch (e) { S.kgMsg = 'Peso salvato qui ma NON su intervals.icu: ' + (e instanceof TypeError ? 'connessione non riuscita' : e.message); }
+  const b = $('banner'); if (b && !R.on) { const d = document.createElement('div'); d.className = 'banner ' + (S.kgMsg[0] === '✓' ? 'ok' : 'bad'); d.textContent = S.kgMsg; b.appendChild(d); setTimeout(() => d.remove(), 6000); }
+}
 
 /* ================= impostazioni ================= */
 function openSheet() {
