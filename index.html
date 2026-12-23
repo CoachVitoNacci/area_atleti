@@ -391,7 +391,7 @@ let R=[];
 const AP={get(k,d=''){try{const v=localStorage.getItem('ap_'+k);return v==null?d:v}catch(e){return d}},set(k,v){try{localStorage.setItem('ap_'+k,v)}catch(e){}}};
 const DOT={y:3,r:8};          // % di peggioramento per giallo / rosso
 const S={tab:'oggi',state:'init',r:null,ev:[],err:'',wx:null,sport:'all',chat:'coach',suspended:false,at:null};
-const TABS=[['oggi','🏠','Oggi'],['allen','🏃','Allenamenti'],['cal','📅','Calendario'],['gare','🏁','Gare'],['report','📄','Report'],['art','📚','Articoli'],['chat','💬','Messaggi']];
+const TABS=[['oggi','🏠','Oggi'],['allen','🏃','Allenamenti'],['rulli','🚴','Rulli'],['cal','📅','Calendario'],['gare','🏁','Gare'],['report','📄','Report'],['art','📚','Articoli'],['chat','💬','Messaggi']];
 const SIGNS=[['Capricorno','♑',[12,22],[1,19]],['Acquario','♒',[1,20],[2,18]],['Pesci','♓',[2,19],[3,20]],['Ariete','♈',[3,21],[4,19]],['Toro','♉',[4,20],[5,20]],['Gemelli','♊',[5,21],[6,20]],['Cancro','♋',[6,21],[7,22]],['Leone','♌',[7,23],[8,22]],['Vergine','♍',[8,23],[9,22]],['Bilancia','♎',[9,23],[10,22]],['Scorpione','♏',[10,23],[11,21]],['Sagittario','♐',[11,22],[12,21]]];
 function signOf(b){if(!/^\d{4}-\d{2}-\d{2}$/.test(b||''))return null;const m=+b.slice(5,7),d=+b.slice(8,10);
  return SIGNS.find(([,,a,z])=>a[0]<=z[0]?((m===a[0]&&d>=a[1])||(m===z[0]&&d<=z[1])||(m>a[0]&&m<z[0])):((m===a[0]&&d>=a[1])||(m===z[0]&&d<=z[1])||m>a[0]||m<z[0]))||null}
@@ -422,6 +422,29 @@ async function weather(){const city=AP.get('city').trim();if(!city)return{need:1
   return{n:c.n,t:j.current.temperature_2m,code:j.current.weather_code,wind:j.current.wind_speed_10m,tmax:j.daily.temperature_2m_max[0],tmin:j.daily.temperature_2m_min[0],rain:j.daily.precipitation_probability_max[0]}}
  catch(e){return{err:'Meteo non disponibile'}}}
 const MOOD2ICU={0:4,1:4,2:3,3:2,4:1,5:1},MOODLBL={1:'ottimo',2:'buono',3:'così così',4:'pessimo'};   // 0-5 della pagina -> scala di intervals.icu (1 = ottimo, 4 = pessimo)
+// ------------------------------ peso (salvato su intervals.icu come peso del giorno)
+function lastWeight(){const today=iso(new Date());let mine=null;try{mine=JSON.parse(localStorage.getItem('vl_kgToday')||'null')}catch(e){}
+ const w=((S.r&&S.r.w)||[]).filter(x=>x.weight>0).sort((a,b)=>String(b.id).localeCompare(String(a.id)))[0];
+ if(mine&&mine.date===today&&(!w||String(w.id)<=today))return{kg:mine.kg,date:today};
+ return w?{kg:w.weight,date:String(w.id)}:null}
+const kgTxt=v=>String(Math.round(v*10)/10).replace('.',',');
+function weightCard(){const L=lastWeight(),today=iso(new Date()),old=L&&L.date<addDays(today,-14);
+ const prev=((S.r&&S.r.w)||[]).filter(x=>x.weight>0&&String(x.id)<addDays(today,-21)).sort((a,b)=>String(b.id).localeCompare(String(a.id)))[0];
+ const tr=L&&prev?L.kg-prev.weight:null;
+ let h=`<div class="card"><div class="ct">Il tuo peso${S.kgEdit?'':`<button class="btn sec" id="kgbtn" style="padding:5px 12px;font-size:13px">${L?'Aggiorna':'Inserisci'}</button>`}</div>`;
+ if(S.kgEdit)h+=`<form id="kgf" class="inp"><input id="kgi" type="text" inputmode="decimal" autocomplete="off" placeholder="es. 70,5" value="${L?kgTxt(L.kg):''}" style="font-size:18px"><button class="btn" type="submit">Salva</button></form><div class="xs mu" style="margin-top:6px">Viene salvato su intervals.icu come peso di oggi. <a href="#" id="kgx" class="lnk">Annulla</a></div>`;
+ else h+=L?`<div style="display:flex;align-items:baseline;gap:10px"><div class="tv">${kgTxt(L.kg)} <small>kg</small></div><div class="xs mu">${L.date===today?'oggi':'dato del '+fdl(L.date)}${tr!=null&&Math.abs(tr)>=.1?` · ${tr>0?'▲ +':'▼ −'}${kgTxt(Math.abs(tr))} kg rispetto a 3 settimane fa`:''}</div></div>${old?'<div class="xs" style="color:var(--y);margin-top:4px">Non lo aggiorni da un po\': pesati e inseriscilo, serve per i tuoi valori in W/kg.</div>':''}`
+  :'<div class="sm mu">Nessun peso registrato: inseriscilo, serve per calcolare i tuoi valori in W/kg.</div>';
+ if(S.kgm)h+=`<div class="xs" style="margin-top:6px;color:${S.kgm[0]==='✓'?'var(--g)':'var(--r)'}">${esc(S.kgm)}</div>`;
+ return h+'</div>'}
+async function saveWeight(v){const key=AP.get('key').trim(),id=AP.get('id').trim(),today=iso(new Date());
+ try{localStorage.setItem('vl_kgToday',JSON.stringify({date:today,kg:v}))}catch(e){}
+ if(!key||!id){S.kgm='Salvato solo su questo telefono: mancano ID e chiave nelle impostazioni.';return}
+ try{const r=await fetch(`https://intervals.icu/api/v1/athlete/${encodeURIComponent(id)}/wellness/${today}`,{method:'PUT',headers:{'Authorization':'Basic '+btoa('API_KEY:'+key),'Content-Type':'application/json'},body:JSON.stringify({weight:v})});
+  if(!r.ok)throw new Error(r.status===401||r.status===403?'accesso negato (chiave o permessi di scrittura)':'errore '+r.status);
+  S.kgm='✓ Peso salvato su intervals.icu';
+  if(S.r&&S.r.w){const x=S.r.w.find(y=>String(y.id)===today);if(x)x.weight=v;else S.r.w.push({id:today,weight:v})}}
+ catch(e){S.kgm='Peso NON salvato su intervals.icu: '+(e instanceof TypeError?'connessione non riuscita':e.message)+'.'}}
 async function pushMood(n){if(AP.get('push','1')!=='1')return{skip:1};const key=AP.get('key').trim(),id=AP.get('id').trim();if(!key||!id)return{err:'ID o chiave mancanti nelle impostazioni'};
  try{const r=await fetch(`https://intervals.icu/api/v1/athlete/${encodeURIComponent(id)}/wellness/${iso(new Date())}`,{method:'PUT',headers:{'Authorization':'Basic '+btoa('API_KEY:'+key),'Content-Type':'application/json'},body:JSON.stringify({mood:MOOD2ICU[n]})});
   if(r.ok)return{ok:1};return{err:r.status===401||r.status===403?'accesso negato (chiave o permessi di scrittura)':'errore '+r.status}}
@@ -449,6 +472,7 @@ function vOggi(){const r=S.r,today=iso(new Date()),mo=moodAll(),cur=mo[today];le
  h+='</div>';
  // come ti senti
  h+=`<div class="card"><div class="ct">Come ti senti oggi?</div><div class="mood">${MOODS.map(([e,n])=>`<button data-mood="${n}" class="${cur===n?'on':''}" aria-label="${n} su 5"><span>${e}</span><b>${n}</b></button>`).join('')}</div><div class="xs mu" style="margin-top:8px">${cur!=null?'Grazie! Puoi cambiare la risposta fino a sera.':'0 = molto male · 5 = benissimo'}</div>${moodMsg()}${moodHist(mo,today)}</div>`;
+ h+=weightCard();
  // allenamento di oggi
  const te=S.ev.filter(e=>(e.start_date_local||'').slice(0,10)===today);
  h+='<div class="card"><div class="ct">Allenamento di oggi</div>'+(te.length?te.map(evHTML).join(''):'<div class="sm">Nessun allenamento in calendario: oggi è riposo o attività libera. 😌</div>')+'</div>';
@@ -468,7 +492,7 @@ function vOggi(){const r=S.r,today=iso(new Date()),mo=moodAll(),cur=mo[today];le
 function moodHist(mo,today){const ds=[];for(let i=6;i>=0;i--)ds.push(addDays(today,-i));if(!ds.some(d=>mo[d]!=null))return'';
  return'<div class="xs mu" style="margin-top:10px">Ultimi 7 giorni: '+ds.map(d=>mo[d]!=null?MOODS[+mo[d]][0]:'·').join(' ')+'</div>'}
 function evHTML(e){const cat=e.category||'WORKOUT',ic=cat==='WORKOUT'?tyIcon(e.type):(CAI[cat]||'📌'),meta=[fdur(e.moving_time),e.icu_training_load?`carico ${Math.round(e.icu_training_load)}`:'',e.distance?itn(e.distance/1000,1)+' km':''].filter(Boolean).join(' · ');
- return`<div class="ev"><div class="h"><div class="ic">${ic}</div><div style="flex:1"><div><b>${esc(e.name||'Allenamento')}</b></div><div class="xs mu">${esc(meta)}${cat!=='WORKOUT'?(meta?' · ':'')+esc(/^RACE_/.test(cat)?'gara '+cat.slice(-1):cat.replace('_',' ').toLowerCase()):''}</div>${e.description?`<details><summary>Dettagli</summary><pre>${esc(String(e.description).slice(0,900))}</pre></details>`:''}</div></div></div>`}
+ return`<div class="ev"><div class="h"><div class="ic">${ic}</div><div style="flex:1"><div><b>${esc(e.name||'Allenamento')}</b></div><div class="xs mu">${esc(meta)}${cat!=='WORKOUT'?(meta?' · ':'')+esc(/^RACE_/.test(cat)?'gara '+cat.slice(-1):cat.replace('_',' ').toLowerCase()):''}</div>${e.description?`<details><summary>Dettagli</summary><pre>${esc(String(e.description).slice(0,900))}</pre></details>`:''}${cat==='WORKOUT'&&SPORT.Bike.includes(e.type)&&e.id!=null?`<a class="btn" href="velolab.html?ev=${encodeURIComponent(e.id)}" style="display:inline-block;text-decoration:none;margin-top:8px;padding:8px 14px;font-size:14px">🚴 Fai sui rulli</a>`:''}</div></div></div>`}
 function goalHTML(r,sw,mon){const g=S.goal||{},prev=[1,2,3,4].map(k=>sumAct(r.ac,addDays(mon,-7*k),addDays(mon,-7*k+6))),avg=f=>prev.reduce((s,x)=>s+(x[f]||0),0)/4;
  const rows=[['Ore','ore',g.ore,v=>{const m=Math.round(v*60);return Math.floor(m/60)+' h '+String(m%60).padStart(2,'0')}],['Km','km',g.km,v=>itn(v,1)+' km']].map(([l,f,gv,fmt])=>{const coach=gv>0,tg=coach?gv:avg(f);if(!(tg>0))return'';const cur=sw[f]||0,pc=Math.min(100,Math.round(cur/tg*100)),ok=cur>=tg;
   return`<div style="margin-top:12px"><div style="display:flex;justify-content:space-between;gap:8px;font-size:14px"><b>${l}</b><span>${fmt(cur)} su ${fmt(tg)}</span></div><div style="height:9px;border-radius:5px;background:var(--ln);margin:5px 0;overflow:hidden"><div style="height:100%;width:${pc}%;background:${ok?'var(--g)':'var(--ac)'}"></div></div><div class="xs ${ok?'':'mu'}" style="${ok?'color:var(--g)':''}">${ok?'✓ Obiettivo raggiunto'+(cur>tg?' (+'+fmt(cur-tg)+')':''):'Mancano '+fmt(tg-cur)} · ${coach?'obiettivo fissato dal coach':'la tua media delle ultime 4 settimane'}</div></div>`}).join('');
@@ -745,7 +769,7 @@ async function load(){S.suspended=await gate();if(S.suspended){render();return}
   S.acts=Array.isArray(ac)?ac:[];S.r=buildAthlete(w,ac,AP.get('name')||'Atleta',oldest,newest);S.ev=(ev||[]).slice().sort((a,b)=>(a.start_date_local||'').localeCompare(b.start_date_local||''));S.msg=null;S.state='ok';S.at=new Date().toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'})}
  catch(e){S.state='err';S.err=e instanceof TypeError?'Connessione non riuscita: controlla la rete (o la restrizione del browser).':e.message}
  render();if(S.state==='ok'){S.wx=null;weather().then(w=>{S.wx=w;if(S.tab==='oggi')render()})}}
-function openSheet(){RC.get('coach');$('sin').innerHTML=`<h2 style="margin-top:0">Impostazioni (prova)</h2><div class="xs mu" style="margin:-6px 0 10px">Versione dell'app: 22/12 · n. 5</div>
+function openSheet(){RC.get('coach');$('sin').innerHTML=`<h2 style="margin-top:0">Impostazioni (prova)</h2><div class="xs mu" style="margin:-6px 0 10px">Versione dell'app: 23/12 · n. 6</div>
  <label>Il tuo nome</label><input id="s-name" value="${esc(AP.get('name'))}">
  <label>ID atleta intervals.icu (es. i12345)</label><input id="s-id" value="${esc(AP.get('id'))}">
  <label>Chiave API intervals.icu <span class="xs">(solo per la prova: nella versione finale non è nella pagina)</span></label><input id="s-key" type="password" value="${esc(AP.get('key'))}" autocomplete="off">
@@ -765,15 +789,20 @@ function openSheet(){RC.get('coach');$('sin').innerHTML=`<h2 style="margin-top:0
 document.addEventListener('click',async e=>{const ac=e.target.closest('[data-act]');if(ac&&!e.target.closest('button'))return openAct(ac.dataset.act);const tp=e.target.closest('.tap[data-tab]');if(tp&&!e.target.closest('button')){S.tab=tp.dataset.tab;render();window.scrollTo(0,0);return}const ar=e.target.closest('[data-art]');if(ar&&!e.target.closest('button')){S.artOpen=ar.dataset.art;render();window.scrollTo(0,0);return}const t=e.target.closest('button');if(!t)return;if(t.id==='artback'){S.artOpen=null;render();return}
  if(t.id==='zbtn')return openZones();
  if(t.id==='cbtn')return openCalc();
+ if(t.id==='kgbtn'){S.kgEdit=true;S.kgm='';render();const i=$('kgi');if(i){i.focus();i.select()}return}
  if(t.dataset.g){const g=t.dataset.g;if(g==='new')S.gedit='new';else if(g==='edit')S.gedit=t.dataset.gid;else if(g==='cancel')S.gedit=null;else if(g==='new'||g==='edit')S.gmsg='';else if(g==='askdel'){S.gdel=t.dataset.gid;setTimeout(()=>{if(S.gdel){S.gdel=null;if(S.tab==='gare')render()}},4000)}else if(g==='del')return delGara(t.dataset.gid);render();return}
  if(t.id==='gear'||t.id==='open-set')return openSheet();if(t.id==='retry')return load();
+ if(t.dataset.tab==='rulli'){location.href='velolab.html';return}
  if(t.dataset.tab){S.tab=t.dataset.tab;render();window.scrollTo(0,0);return}
  if(t.dataset.mood!=null){const n=t.dataset.mood,mo=moodAll();mo[iso(new Date())]=n;AP.set('mood',JSON.stringify(mo));S.mm={st:'saving'};render();if(TOK)sendOn({tipo:'umore',voto:+n,giorno:iso(new Date())}).catch(()=>{});const r=await pushMood(+n);S.mm=r.skip?null:r.ok?{st:'ok',v:MOOD2ICU[n]}:{st:'err',m:r.err};render();return}
  if(t.dataset.sport){S.sport=t.dataset.sport;render();return}
  if(t.dataset.chat){S.chat=t.dataset.chat;render();return}
  if(t.dataset.aiq){S.ai=(S.ai||[]);S.ai.push({me:1,t:t.dataset.aiq},{t:'(Prova) Qui risponderà l\'assistente AI, quando sarà collegato.'});render();return}
  if(t.id==='dlpdf'){$('dlmsg').textContent='Creo il PDF…';try{const b=await makePdf(S.r),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=repName(S.r);a.click();$('dlmsg').textContent='PDF scaricato.'}catch(x){$('dlmsg').textContent='Errore: '+x.message}}});
+document.addEventListener('click',e=>{if(e.target.id==='kgx'){e.preventDefault();S.kgEdit=false;render()}});
 document.addEventListener('submit',e=>{e.preventDefault();
+ if(e.target.id==='kgf'){const v=Math.round(parseFloat(String($('kgi').value).replace(',','.'))*10)/10;if(!(v>=30&&v<=180)){S.kgm='Inserisci un peso valido (tra 30 e 180 kg).';S.kgEdit=false;render();return}
+  S.kgEdit=false;S.kgm='Salvo…';render();saveWeight(v).then(render);return}
  if(e.target.id==='garef'){saveGara();return}
  if(e.target.id==='chatf'){const i=$('chati'),t=i.value.trim();if(!t)return;if(TOK){i.value='';sendOn({tipo:'msg',t}).then(syncOn).then(render).catch(x=>{S.onerr='Messaggio NON inviato: '+x.message;i.value=t;render()});return}const m=chatGet();m.push({me:1,t});AP.set('chat',JSON.stringify(m));render()}
  if(e.target.id==='qaf'){const i=$('qai'),x=i.value.trim();if(!x||!S.artOpen)return;if(TOK){i.value='';sendOn({tipo:'domanda',t:x,art:S.artOpen,giorno:iso(new Date())}).then(syncOn).then(render).catch(z=>{S.onerr='Domanda NON inviata: '+z.message;render()});return}const q=qaAll();(q[S.artOpen]=q[S.artOpen]||[]).push({t:x,d:iso(new Date())});AP.set('qa',JSON.stringify(q));render()}
