@@ -47,9 +47,11 @@ table{border-collapse:collapse;width:100%;font-size:13px}th,td{padding:6px 4px;t
 .rmain{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;margin-top:10px;flex-wrap:wrap}
 .rpow{font-size:clamp(64px,16vw,140px);font-weight:800;font-variant-numeric:tabular-nums;line-height:.95}.rpow small{font-size:22px;color:var(--mu);font-weight:600;margin-left:4px}
 .rtarget{font-size:clamp(16px,3vw,22px);text-align:right}.rtarget b{font-size:clamp(22px,4.4vw,34px)}
-.gauge{position:relative;height:22px;background:var(--bg);border-radius:11px;margin:12px 0;overflow:hidden}
+.gauge{position:relative;height:30px;background:var(--bg);border-radius:12px;margin:12px 0 22px;overflow:visible}
+.glab{position:absolute;top:32px;font-size:12px;color:var(--mu);transform:translateX(-50%);white-space:nowrap;font-variant-numeric:tabular-nums}
+.gnear{position:absolute;top:0;bottom:0;background:rgba(230,160,40,.22)}
 .gband{position:absolute;top:0;bottom:0;background:rgba(46,158,99,.28);border-left:3px solid var(--g);border-right:3px solid var(--g)}
-.gmark{position:absolute;top:0;bottom:0;width:6px;margin-left:-3px;background:var(--tx);border-radius:3px;display:none}
+.gmark{position:absolute;top:-4px;bottom:-4px;width:8px;margin-left:-4px;background:var(--tx);border-radius:4px;display:none;box-shadow:0 0 0 2px var(--card)}
 .rgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}@media(max-width:560px){.rgrid{grid-template-columns:1fr 1fr}}
 .rg{background:var(--bg);border-radius:12px;padding:8px 10px}.rg label{display:block;font-size:11px;color:var(--mu);text-transform:uppercase;letter-spacing:.04em}.rg span{font-size:clamp(20px,3.6vw,28px);font-weight:700;font-variant-numeric:tabular-nums}
 .wbar{height:8px;background:var(--bg);border-radius:4px;overflow:hidden;margin-top:6px}.wbar>div{height:100%;width:0;transition:width .5s;background:#4aa3ff}
@@ -350,7 +352,7 @@ const r0 = v => v == null || !isFinite(v) ? '–' : String(Math.round(v));
 // impostazioni condivise con l'app (stesso sito: stesse chiavi ap_)
 const AP = { get(k, d = '') { try { const v = localStorage.getItem('ap_' + k); return v == null ? d : v; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('ap_' + k, v); } catch (e) { } } };
 const VL = { get(k, d) { try { const v = localStorage.getItem('vl_' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem('vl_' + k, JSON.stringify(v)); } catch (e) { } } };
-const CFG = Object.assign({ tol: 3, mode: 'auto', autoPct: 105, slope: 1, beep: true, all: false, sim: false }, VL.get('cfg', {}));
+const CFG = Object.assign({ tol: 3, mode: 'auto', autoPct: 105, crank: 172.5, slope: 1, beep: true, all: false, sim: false }, VL.get('cfg', {}));
 const saveCfg = () => VL.set('cfg', CFG);
 const RTS = { cat: [], catOk: null, mine: VL.get('routes', []), sel: VL.get('rsel', null), wk: 'free', diff: CFG.rdiff || 100, P: {} };
 async function loadCatalog() {
@@ -370,6 +372,26 @@ const HARDT = t => t === 'effort' || t === 'sprint';
 const TTYPE = { warmup: 'Riscaldamento', effort: 'Prova massimale', sprint: 'Sprint massimale', rest: 'Recupero' };
 const b64enc = o => btoa(unescape(encodeURIComponent(JSON.stringify(o))));
 const b64dec = s => JSON.parse(decodeURIComponent(escape(atob(s))));
+function parseWkTag(d) { const m = String(d || '').match(/\[velolab-wk:([A-Za-z0-9+/=]+)\]/); if (!m) return null; try { const o = b64dec(m[1]); return o && Array.isArray(o.steps) && o.steps.length ? o : null; } catch (e) { return null; } }
+const tgtOf = s => s && (s.tgt === 'rpm' || s.tgt === 'n') ? s.tgt : 'w';
+const forceN = (p, c, mm) => p != null && c != null && c >= 20 ? p / (2 * Math.PI * c / 60 * (mm || 172.5) / 1000) : null;
+const wattsAt = (F, c, mm) => F * 2 * Math.PI * c / 60 * (mm || 172.5) / 1000;
+const crankMM = () => +CFG.crank > 0 ? +CFG.crank : 172.5;
+const mmIT = v => String(Math.round(v * 10) / 10).replace('.', ',');
+function cad3() { const t = performance.now(); let s = 0, n = 0; for (let k = A.hist.length - 1; k >= 0 && t - A.hist[k][0] <= 3000; k--) { s += A.hist[k][2] || 0; n++; } return n && t - A.lastT < 4000 ? s / n : null; }
+// allenamento creato in VeloLab coach (righe in watt, cadenza o newton)
+function vwkSteps(v) {
+  const t0 = v.ref && v.ref.t0 > 0 ? +v.ref.t0 : null, F0 = t0 ? t0 / (crankMM() / 1000) : null;
+  return v.steps.map(x => {
+    const t = x.tgt === 'nf' ? 'nf' : tgtOf(x), o = { label: String(x.label || ''), dur: Math.round(+x.dur || 0), lo: +x.lo, hi: +x.hi, ramp: null, free: t === 'w' && !!x.free, cad: Array.isArray(x.cad) ? x.cad.map(Number) : null };
+    if (t === 'nf') { o.tgt = 'n'; o.pct = [+x.lo, +x.hi]; if (F0) { o.lo = Math.round(F0 * x.lo / 100); o.hi = Math.round(F0 * x.hi / 100); } else { o.lo = o.hi = null; o.nof0 = true; o.label += ' (manca il test Potenza/Cadenza)'; } }
+    else if (t !== 'w') o.tgt = t;
+    if (t !== 'w' && x.slope != null) o.slope = +x.slope;
+    return o;
+  });
+}
+const coptOf = w => w && w.vwk && w.vwk.ref && w.vwk.ref.copt ? Math.round(w.vwk.ref.copt) : null;
+const wkSteps = (w, cp) => w.vwk ? vwkSteps(w.vwk) : docToSteps(w.doc, cp || 250);
 function parseTestTag(d) { const m = String(d || '').match(/\[velolab-test:([A-Za-z0-9+/=]+)\]/); if (!m) return null; try { const o = b64dec(m[1]); return o && Array.isArray(o.steps) && o.steps.length ? o : null; } catch (e) { return null; } }
 function linreg(xs, ys) {
   const n = xs.length; if (n < 2) return null;
@@ -453,7 +475,7 @@ async function loadAll() {
     try { const w = await icu('wellness?' + new URLSearchParams({ oldest: addDays(iso(new Date()), -60), newest: iso(new Date()) })); const last = (Array.isArray(w) ? w : []).filter(x => x.weight > 0).sort((a, b) => String(b.id).localeCompare(String(a.id)))[0]; if (last) { kg = last.weight; kgSrc = 'del ' + new Date(String(last.id) + 'T12:00:00').toLocaleDateString('it-IT'); kgDate = String(last.id); } } catch (e) { }
     if (ride) S.prof = { cp: ride.indoor_ftp || ride.ftp || null, wp: ride.w_prime || null, lthr: ride.lthr || null, maxhr: ride.max_hr || null, hrz: ride.hr_zones || null, pz: ride.power_zones || null, at: new Date().toISOString(), kg: kg && kg > 25 && kg < 200 ? Math.round(kg * 10) / 10 : null, kgSrc, kgDate };
     S.wks = (Array.isArray(ev) ? ev : []).filter(e => (e.category || 'WORKOUT') === 'WORKOUT' && (parseTestTag(e.description) || BIKE.includes(e.type) || (e.workout_doc && e.workout_doc.target === 'POWER')))
-      .map(e => ({ id: String(e.id), name: e.name || 'Allenamento', date: (e.start_date_local || '').slice(0, 10), desc: e.description || '', doc: e.workout_doc || null, load: e.icu_training_load || null, test: parseTestTag(e.description) }))
+      .map(e => ({ id: String(e.id), name: e.name || 'Allenamento', date: (e.start_date_local || '').slice(0, 10), desc: e.description || '', doc: e.workout_doc || null, load: e.icu_training_load || null, test: parseTestTag(e.description), vwk: parseWkTag(e.description) }))
       .sort((a, b) => a.date.localeCompare(b.date));
     const mine = VL.get('kgToday', null); if (mine && mine.date === iso(new Date()) && S.prof) { S.prof.kg = mine.kg; S.prof.kgSrc = 'inserito oggi'; S.prof.kgDate = mine.date; }
     S.at = new Date().toLocaleString('it-IT', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
@@ -492,7 +514,12 @@ function docToSteps(doc, cp) {
     const dur = Math.round(st.duration || 0);
     const P = st._power || null, pw = st.power || null;
     let a = null, b = null;
-    if (P && (P.start != null || P.value != null)) { a = P.start ?? P.value; b = P.end ?? P.value ?? a; }
+    if (pw && (pw.units === '%ftp' || pw.units === 'w' || pw.units === 'power_zone') && (pw.value != null || pw.start != null)) {
+      // dalla definizione del coach: % FTP = % CP; watt fissi; zone di potenza
+      if (pw.units === 'power_zone') { const z1 = Math.max(1, Math.round(pw.start ?? pw.value)), z2 = Math.max(1, Math.round(pw.end ?? pw.value)); a = cp * (z1 > 1 ? pz[z1 - 2] : 0) / 100; b = cp * Math.min(pz[z2 - 1] || 200, 200) / 100; }
+      else { a = pw.units === 'w' ? (pw.start ?? pw.value) : cp * (pw.start ?? pw.value) / 100; b = pw.units === 'w' ? (pw.end ?? pw.value ?? a) : cp * (pw.end ?? pw.value) / 100; }
+    }
+    else if (P && (P.start != null || P.value != null)) { const k = doc.ftp && cp ? cp / doc.ftp : 1; a = (P.start ?? P.value) * k; b = (P.end ?? P.value ?? (P.start ?? P.value)) * k; }
     else if (pw) {
       if (pw.units === 'power_zone' && pw.value != null) { const z = Math.max(1, Math.round(pw.value)); const lo = z > 1 ? pz[z - 2] : 0, hi = Math.min(pz[z - 1] || lo + 15, 200); a = ftp * lo / 100; b = ftp * hi / 100; }
       else { a = toW(pw.start ?? pw.value, pw.units); b = toW(pw.end ?? pw.value, pw.units); }
@@ -507,6 +534,9 @@ function docToSteps(doc, cp) {
       else { lo = pa - CFG.tol; hi = pa + CFG.tol; }
     }
     const cad = st.cadence ? [st.cadence.start ?? st.cadence.value, st.cadence.end ?? st.cadence.value] : null;
+    const nm = String(st.text || '').match(/(\d{2,4})\s*(?:[-–]\s*(\d{2,4}))?\s*(?:N|newton)\b/i);
+    if (nm && !st.maxeffort) { const f1 = +nm[1], f2 = +(nm[2] || nm[1]); let lb = String(st.text).replace(nm[0], '').trim() || 'Forza'; if (path) lb = path + ' · ' + lb; out.push({ label: lb, dur, lo: Math.min(f1, f2) - (nm[2] ? 0 : 10), hi: Math.max(f1, f2) + (nm[2] ? 0 : 10), ramp: null, free: false, cad, tgt: 'n' }); return; }
+    if (a == null && cad && cad[0] != null && !st.freeride && !st.maxeffort) { const c1 = Math.min(cad[0], cad[1]), c2 = Math.max(cad[0], cad[1]); let lb = st.text || (st.warmup ? 'Riscaldamento' : st.cooldown ? 'Defaticamento' : 'Cadenza'); if (path) lb = path + ' · ' + lb; out.push({ label: lb, dur, lo: c1 === c2 ? c1 - 3 : c1, hi: c1 === c2 ? c2 + 3 : c2, ramp: null, free: false, cad: null, tgt: 'rpm' }); return; }
     const mid = lo != null ? (lo + hi) / 2 : null;
     let label = st.text || (st.warmup ? 'Riscaldamento' : st.cooldown ? 'Defaticamento' : st.maxeffort ? 'Massimale' : st.freeride ? 'Libero' : mid != null ? ZN(mid) : 'Step');
     if (path && !st.text) label = path + ' · ' + label; else if (path) label = path + ' · ' + st.text;
@@ -523,7 +553,7 @@ function onData(p, c) {
   const t = performance.now();
   if (p != null && isFinite(p)) A.p = Math.max(0, p);
   if (c != null && isFinite(c)) A.c = Math.max(0, c);
-  A.lastT = t; A.hist.push([t, A.p]);
+  A.lastT = t; A.hist.push([t, A.p, A.c]);
   while (A.hist.length && t - A.hist[0][0] > 30000) A.hist.shift();
   if (R.on && !R.paused && p != null) { R.samples.push(R.route && R.pos ? [Math.round(R.el() * 100) / 100, Math.round(A.p), Math.round(A.c), hrNow(), +R.pos.lat.toFixed(6), +R.pos.lon.toFixed(6), Math.round(R.pos.ele * 10) / 10, Math.round(R.tot * 10) / 10, Math.round(R.v * 100) / 100] : [Math.round(R.el() * 100) / 100, Math.round(A.p), Math.round(A.c), hrNow()]); if (R.ph) { R.ph.n++; R.ph.s += A.p; if (A.p > R.ph.pk) R.ph.pk = A.p; } }
 }
@@ -623,7 +653,7 @@ async function setupTrainer(dev, cp) {
 function ftms(bytes) { const tr = A.tr; if (!tr) return Promise.resolve(); const d = new Uint8Array(bytes); tr.q = tr.q.then(() => tr.cp.writeValueWithResponse ? tr.cp.writeValueWithResponse(d) : tr.cp.writeValue(d)).catch(e => { tr.err = e.message; }); return tr.q; }
 const setSlope = pct => { const g = Math.round(pct * 100); ftms([0x11, 0, 0, g & 255, (g >> 8) & 255, 40, 51]); A.tr.state = 'pendenza ' + pct + '%'; };
 const routeSlope = () => Math.round(Math.max(-10, Math.min(20, (R.rg || 0) * (R.route ? R.route.diff : 100) / 100)) * 10) / 10;
-function slopeFor(s) { if (R.route && !(R.wk && R.wk.test)) return routeSlope(); const T = R.wk && R.wk.test; if (T && s && HARDT(s.ttype)) { const v = s.ttype === 'sprint' ? (T.sprintSlope ?? T.slope) : T.slope; if (v != null && isFinite(v)) return +v; } return CFG.slope; }
+function slopeFor(s) { if (R.route && !(R.wk && R.wk.test)) return routeSlope(); if (s && s.tgt && s.slope != null) return s.slope; const T = R.wk && R.wk.test; if (T && s && HARDT(s.ttype)) { const v = s.ttype === 'sprint' ? (T.sprintSlope ?? T.slope) : T.slope; if (v != null && isFinite(v)) return +v; } return CFG.slope; }
 const setErg = w => { w = Math.max(0, Math.round(w)); ftms([0x05, w & 255, (w >> 8) & 255]); A.tr.state = 'ERG ' + w + ' W'; A.tr.erg = w; };
 async function connectHR() {
   if (!btOK()) return;
@@ -656,7 +686,9 @@ function startSim() {
       const st = R.at(), x = st && R.steps[st.k], t = R.target();
       if (x && x.ttype === 'effort') { p = (s.cp + s.wp / Math.max(60, x.dur || 300)) * (st.el < 15 ? 1.08 : 1) * (1 + .05 * n()); c = 92 + 5 * n(); }
       else if (x && x.ttype === 'sprint') { const cm = 2 * 115; c = 60 + 80 * (1 - Math.exp(-st.el / 2.2)); p = 4 * 1150 * (c / cm) * (1 - c / cm) * (1 + .04 * n()); }
-      else if (t) { p = t.center * (1 + s.drift) * (1 + .04 * n()); c = 90 + 5 * n(); }
+      else if (t && t.unit === 'rpm') { c = t.center * (1 + s.drift * .5) + 2 * n(); p = (R.cp || 250) * .7 * (1 + .04 * n()); }
+      else if (t && t.unit === 'N') { c = (x.cad ? (x.cad[0] + x.cad[1]) / 2 : 60) + 2 * n(); p = wattsAt(t.center * (1 + s.drift), c, crankMM()) * (1 + .03 * n()); }
+      else if (t) { p = t.center * (1 + s.drift) * (1 + .04 * n()); c = (x && x.cad ? (x.cad[0] + x.cad[1]) / 2 : 90) + 5 * n(); }
       else { p = s.cp * .7 * (1 + .1 * n()); c = 90 + 5 * n(); }
     }
     const hT = Math.min(192, 60 + 110 * Math.pow(Math.max(0, A.p) / s.cp, .85)); s.hr += (hT - s.hr) * .012; A.bpm = Math.round(s.hr); A.bpmT = performance.now();
@@ -691,10 +723,13 @@ const R = {
     return null;
   },
   target() { // target in watt dello step corrente
-    const st = this.at(); if (!st || !this.cp) return null; const s = this.steps[st.k]; if (s.free || s.lo == null) return null;
+    const st = this.at(); if (!st) return null; const s = this.steps[st.k]; if (s.free || s.lo == null) return null;
+    if (s.tgt === 'rpm') return { lo: s.lo, hi: s.hi, center: (s.lo + s.hi) / 2, unit: 'rpm' };
+    if (s.tgt === 'n') { const k = this.int / 100; return { lo: s.lo * k, hi: s.hi * k, center: (s.lo + s.hi) / 2 * k, unit: 'N' }; }
+    if (!this.cp) return null;
     const f = this.int / 100 * this.cp / 100;
     if (s.ramp && s.dur) { const c = s.ramp[0] + (s.ramp[1] - s.ramp[0]) * Math.min(1, st.el / s.dur); return { lo: (c - CFG.tol) * f, hi: (c + CFG.tol) * f, center: c * f }; }
-    return { lo: s.lo * f, hi: s.hi * f, center: (s.lo + s.hi) / 2 * f };
+    return { lo: s.lo * f, hi: s.hi * f, center: (s.lo + s.hi) / 2 * f, unit: 'W' };
   }
 };
 function applyControl(force) {
@@ -703,19 +738,19 @@ function applyControl(force) {
   if (mode === 'none') { if (force) { A.tr.state = 'libero'; } return; }
   const st = R.on ? R.at() : null, s = st ? R.steps[st.k] : null, t = R.target();
   if (!R.on || !st) { if (R.on && R.cp) setErg(R.cp * .5); return; }
-  const intense = s && !s.free && s.lo != null && (s.ramp ? Math.max(s.ramp[0], s.ramp[1]) : (s.lo + s.hi) / 2) >= (CFG.autoPct || 105);
-  if ((mode === 'erg' || (mode === 'auto' && !intense)) && t && !s.free && !R.paused) { if (force || !A.tr.erg || Math.abs(A.tr.erg - t.center) >= 3) setErg(t.center); }
+  const intense = s && !s.free && !s.tgt && s.lo != null && (s.ramp ? Math.max(s.ramp[0], s.ramp[1]) : (s.lo + s.hi) / 2) >= (CFG.autoPct || 105);
+  if ((mode === 'erg' || (mode === 'auto' && !intense)) && t && t.unit === 'W' && !s.free && !R.paused) { if (force || !A.tr.erg || Math.abs(A.tr.erg - t.center) >= 3) setErg(t.center); }
   else { const sl = slopeFor(s); if (force || A.tr.erg || A.tr.slope == null || Math.abs(A.tr.slope - sl) >= (R.route ? .2 : .001)) { A.tr.erg = null; A.tr.slope = sl; setSlope(sl); } }
 }
 function startRun(wk, route) {
   const cp = myCP();
   if (route && wk.test) route = null;
   if (!A.pw) { alert('Collega prima il misuratore di potenza o il rullo.'); return; }
-  const steps = wk.free ? [{ label: 'Pedalata libera', dur: 0, lo: null, hi: null, free: true }] : wk.test ? testSteps(wk.test, cp) : docToSteps(wk.doc, cp || 250);
+  const steps = wk.free ? [{ label: 'Pedalata libera', dur: 0, lo: null, hi: null, free: true }] : wk.test ? testSteps(wk.test, cp) : wkSteps(wk, cp);
   if (!steps.length) { alert('Questo allenamento non ha step leggibili: usa «Pedalata libera».'); return; }
   if (!cp && !wk.free && !wk.test && !confirm('CP/FTP non disponibile su intervals.icu: niente target in watt né colori. Iniziare comunque?')) return;
   beep(660, .05, .01);
-  Object.assign(R, { on: true, paused: false, acc: 0, resumeAt: performance.now(), lastTick: performance.now(), off: 0, steps, wk, cp, wp: myWP(), int: 100, samples: [], laps: [], k: -1, out: 0, beepKey: '', mode: A.tr ? (wk.test ? 'erg' : route && wk.free ? 'slope' : CFG.mode) : 'none', startedAt: new Date(), route: null, pos: null, dist: 0, tot: 0, v: 0, rg: 0, climb: 0, loops: 0, arrived: false,
+  Object.assign(R, { on: true, paused: false, acc: 0, resumeAt: performance.now(), lastTick: performance.now(), off: 0, steps, wk, cp, wp: myWP(), int: 100, samples: [], laps: [], k: -1, out: 0, beepKey: '', copt: coptOf(wk), mode: A.tr ? (wk.test ? 'erg' : route && wk.free ? 'slope' : CFG.mode) : 'none', startedAt: new Date(), route: null, pos: null, dist: 0, tot: 0, v: 0, rg: 0, climb: 0, loops: 0, arrived: false,
     stats: { tot: 0, ok: 0, hrS: 0, hrT: 0, hrMax: 0, wMin: null, steps: steps.map(() => ({ t: 0, e: 0, tot: 0, ok: 0 })) } });
   A.wbal = null;
   if (route) {
@@ -778,13 +813,14 @@ function routeMove(dt) {
   return false;
 }
 function evalState(st) {
-  const p3 = avg3(), t = R.target(), s = R.steps[st.k];
-  if (!t || R.paused || (R.wk && R.wk.test)) return { state: 'none', p3, t };
-  if (p3 == null) return { state: 'nodata', p3, t };
-  if (st.el < 5) return { state: 'grace', p3, t };
-  const m = Math.max(5, .15 * (t.hi - t.lo));
-  const state = (p3 < t.lo || p3 > t.hi) ? 'bad' : (p3 < t.lo + m || p3 > t.hi - m) ? 'near' : 'ok';
-  return { state, p3, t };
+  const p3 = avg3(), t = R.target(), s = R.steps[st.k], c3 = cad3();
+  const v = !t ? p3 : t.unit === 'rpm' ? c3 : t.unit === 'N' ? forceN(p3, c3, crankMM()) : p3;
+  if (!t || R.paused || (R.wk && R.wk.test)) return { state: 'none', p3, t, v, c3 };
+  if (v == null) return { state: 'nodata', p3, t, v, c3 };
+  if (st.el < 5) return { state: 'grace', p3, t, v, c3 };
+  const m = Math.max(t.unit === 'rpm' ? 2 : 5, .15 * (t.hi - t.lo));
+  const state = (v < t.lo || v > t.hi) ? 'bad' : (v < t.lo + m || v > t.hi - m) ? 'near' : 'ok';
+  return { state, p3, t, v, c3 };
 }
 function buildRun() {
   const RT0 = R.route ? `<div class="rlay"><div class="rleft">
@@ -801,10 +837,10 @@ function buildRun() {
   <div class="run" id="rc">
    <div class="rhead"><div style="min-width:0"><div class="xs mu" id="rwk"></div><div class="rstep" id="rst"></div><div class="rnext" id="rnx"></div></div>
     <div class="rtime"><span id="rtm">0:00</span><small id="rtl">fine step</small></div></div>
-   <div class="rmain"><div class="rpow"><span id="rp">--</span><small>W</small></div><div class="rtarget"><div class="xs mu" id="rtgl">Target</div><b id="rtg">–</b><div class="sm mu" id="rtp"></div></div></div>
-   <div class="gauge"><div class="gband" id="gb"></div><div class="gmark" id="gm"></div></div>
+   <div class="rmain"><div class="rpow"><span id="rp">--</span><small id="rpu">W</small></div><div class="rtarget"><div class="xs mu" id="rtgl">Target</div><b id="rtg">–</b><div class="sm mu" id="rtp"></div></div></div>
+   <div class="gauge"><div class="gnear" id="gnl"></div><div class="gnear" id="gnr"></div><div class="gband" id="gb"></div><div class="gmark" id="gm"></div><span class="glab" id="glo"></span><span class="glab" id="ghi"></span></div>
    <div class="rgrid">
-    <div class="rg"><label>Cadenza</label><span id="rcad">--</span> <small class="mu">rpm</small></div>
+    <div class="rg"><label id="rcadl">Cadenza</label><span id="rcad">--</span> <small class="mu" id="rcadu">rpm</small></div>
     <div class="rg"><label>Freq. cardiaca</label><span id="rhr" style="color:#e2556b">--</span> <small class="mu" id="rhz"></small></div>
     <div class="rg"><label>W′ residuo</label><span id="rwb" style="font-size:18px">–</span><div class="wbar"><div id="rwbb"></div></div></div>
     <div class="rg"><label>Nel range</label><span id="rir">–</span></div>
@@ -874,20 +910,22 @@ function renderRun(st) {
   const s = R.steps[st.k], nx = R.steps[st.k + 1], ev = evalState(st), t = ev.t;
   const rc = $('rc'); rc.className = 'run' + (ev.state === 'ok' ? ' ok' : ev.state === 'near' ? ' near' : ev.state === 'bad' ? (R.out > 5 ? ' bad blink' : ' bad') : '');
   $('rst').textContent = (R.paused ? '⏸ ' : '') + s.label + (R.wk.test ? (HARDT(s.ttype) ? ' · MASSIMALE' : '') : s.free ? ' · libero' : '') + (s.cad ? ` · ${s.cad[0]}${s.cad[1] !== s.cad[0] ? '–' + s.cad[1] : ''} rpm` : '');
-  $('rnx').textContent = nx ? 'Poi: ' + nx.label + (nx.dur ? ' · ' + fmt(nx.dur) : '') + (nx.lo != null && R.cp ? ' · ' + Math.round(nx.lo * R.int / 100 * R.cp / 100) + '–' + Math.round(nx.hi * R.int / 100 * R.cp / 100) + ' W' : '') : 'Ultimo step';
+  $('rnx').textContent = nx ? 'Poi: ' + nx.label + (nx.dur ? ' · ' + fmt(nx.dur) : '') + (nx.tgt === 'rpm' ? ` · ${nx.lo}–${nx.hi} rpm` : nx.tgt === 'n' ? (nx.lo != null ? ` · ${nx.lo}–${nx.hi} N` : '') : nx.lo != null && R.cp ? ' · ' + Math.round(nx.lo * R.int / 100 * R.cp / 100) + '–' + Math.round(nx.hi * R.int / 100 * R.cp / 100) + ' W' : '') : 'Ultimo step';
   $('rtm').textContent = st.rem != null ? fmt(Math.ceil(st.rem)) : fmt(st.el); $('rtl').textContent = st.rem != null ? 'fine step' : 'step a tempo libero';
-  $('rp').textContent = r0(ev.p3);
+  const U = t && t.unit && !(R.wk.test) ? t.unit : 'W';
+  $('rp').textContent = r0(U === 'W' ? ev.p3 : ev.v); $('rpu').textContent = U;
+  if (U === 'rpm') { $('rcadl').textContent = 'Potenza'; $('rcadu').textContent = 'W'; } else { $('rcadl').textContent = (U === 'N' ? 'Cadenza · ' + r0(ev.p3) + ' W' : 'Cadenza') + (R.copt ? ' · ott. ' + R.copt : ''); $('rcadu').textContent = 'rpm'; }
   if (R.wk.test && HARDT(s.ttype)) {
     $('rtg').textContent = R.ph && R.ph.n ? 'media ' + Math.round(R.ph.s / R.ph.n) + ' W' : 'MASSIMO';
     $('rtp').textContent = R.ph && R.ph.n ? 'picco ' + Math.round(R.ph.pk) + ' W · dai tutto!' : 'dai tutto!';
     rc.style.borderColor = 'var(--r)';
   } else {
     rc.style.borderColor = '';
-    $('rtg').textContent = t ? Math.round(t.lo) + '–' + Math.round(t.hi) + ' W' : s.free ? 'libero' : '–';
-    $('rtp').textContent = t && R.cp ? Math.round(t.lo / R.cp * 100) + '–' + Math.round(t.hi / R.cp * 100) + '% CP' + (R.int !== 100 ? ' (intensità ' + R.int + '%)' : '') : '';
+    $('rtg').textContent = t ? Math.round(t.lo) + '–' + Math.round(t.hi) + ' ' + U : s.nof0 ? s.pct[0] + '–' + s.pct[1] + '% F0' : s.free ? 'libero' : '–';
+    $('rtp').textContent = !t ? '' : U === 'rpm' ? 'cadenza da tenere' : U === 'N' ? (s.pct ? s.pct[0] + '–' + s.pct[1] + '% F0 · ' : '') + (s.cad ? `a ${s.cad[0]}${s.cad[1] !== s.cad[0] ? '–' + s.cad[1] : ''} rpm · ≈ ${Math.round(wattsAt(t.lo, s.cad[0], crankMM()))}–${Math.round(wattsAt(t.hi, s.cad[1], crankMM()))} W` : 'forza sui pedali') : R.cp ? Math.round(t.lo / R.cp * 100) + '–' + Math.round(t.hi / R.cp * 100) + '% CP' + (R.int !== 100 ? ' (intensità ' + R.int + '%)' : '') : '';
   }
   $('riv').textContent = R.int + '%';
-  $('rcad').textContent = A.pw ? r0(A.c) : '--';
+  $('rcad').textContent = U === 'rpm' ? r0(ev.p3) : A.pw ? r0(ev.c3 ?? A.c) : '--';
   const h = hrNow(); $('rhr').textContent = h || '--'; const lt = myLTHR(); $('rhz').textContent = h && (lt || (S.prof && S.prof.hrz)) ? hrZone(h, lt) : '';
   const wp = R.wp; if (A.wbal != null && wp) { const pc = Math.max(0, A.wbal / wp * 100); $('rwb').textContent = (Math.max(0, A.wbal) / 1000).toFixed(1) + ' kJ · ' + Math.round(pc) + '%'; const b = $('rwbb'); b.style.width = pc + '%'; b.style.background = pc < 25 ? 'var(--r)' : pc < 50 ? 'var(--y)' : '#4aa3ff'; } else $('rwb').textContent = '–';
   $('rir').textContent = R.stats.tot > 0 ? Math.round(R.stats.ok / R.stats.tot * 100) + '%' : '–';
@@ -895,10 +933,14 @@ function renderRun(st) {
   $('rtrs').textContent = A.tr ? 'Rullo: ' + (A.tr.state || '') + (A.tr.err ? ' ⚠' : '') : '';
   const gb = $('gb'), gm = $('gm');
   if (t) {
-    const vmin = t.lo * .6, vmax = Math.max(t.hi * 1.4, t.lo + 60), pc = v => Math.max(0, Math.min(100, (v - vmin) / (vmax - vmin) * 100));
-    gb.style.display = 'block'; gb.style.left = pc(t.lo) + '%'; gb.style.width = (pc(t.hi) - pc(t.lo)) + '%';
-    if (ev.p3 != null) { gm.style.display = 'block'; gm.style.left = pc(ev.p3) + '%'; } else gm.style.display = 'none';
-  } else { gb.style.display = 'none'; gm.style.display = 'none'; }
+    // fascia verde di larghezza fissa al centro (35–65%): fuori dalla fascia la scala è fissa in watt
+    const B0 = 35, B1 = 65, side = Math.max(U === 'rpm' ? 12 : 40, (t.lo + t.hi) / 2 * .25), near = Math.max(U === 'rpm' ? 2 : 5, (t.hi - t.lo) * .15 + (U === 'rpm' ? 2 : 5));
+    const pc = v => Math.max(0, Math.min(100, v <= t.lo ? B0 - (t.lo - v) / side * B0 : v >= t.hi ? B1 + (v - t.hi) / side * (100 - B1) : B0 + (v - t.lo) / Math.max(1, t.hi - t.lo) * (B1 - B0)));
+    gb.style.display = 'block'; gb.style.left = B0 + '%'; gb.style.width = (B1 - B0) + '%';
+    const nl = $('gnl'), nr = $('gnr'); nl.style.left = pc(t.lo - near) + '%'; nl.style.width = (B0 - pc(t.lo - near)) + '%'; nr.style.left = B1 + '%'; nr.style.width = (pc(t.hi + near) - B1) + '%';
+    $('glo').style.left = B0 + '%'; $('glo').textContent = Math.round(t.lo) + ' ' + U; $('ghi').style.left = B1 + '%'; $('ghi').textContent = Math.round(t.hi) + ' ' + U;
+    if (ev.v != null) { gm.style.display = 'block'; gm.style.left = pc(ev.v) + '%'; } else gm.style.display = 'none';
+  } else { gb.style.display = 'none'; gm.style.display = 'none'; $('glo').textContent = $('ghi').textContent = ''; $('gnl').style.width = $('gnr').style.width = '0'; }
   if (Math.floor(performance.now() / 1000) !== R.pk) { R.pk = Math.floor(performance.now() / 1000); if (R.wk.free && R.route) $('rprof').style.display = 'none'; else drawProfile($('rprof'), R.steps, R.el() + R.off); }
   if (R.route) renderRoute();
 }
@@ -1017,11 +1059,11 @@ function testDesc(r) {
   if (r.pmax) t.push(`Pmax ${r.pmax} W a ${r.copt} rpm.`);
   if (r.fcThr) t.push(`FC soglia stimata ${r.fcThr} bpm.`);
   if (note) t.push('Note: ' + note);
-  return t.join(' ') + '\n\n[velolab-result:' + b64enc(r) + ']';
+  return t.join(' ') + '\n\n[velolab-result:' + b64enc(r) + '] [velolab-crank:' + crankMM() + ']';
 }
 function descText(s) {
   const note = ($('enote') && $('enote').value.trim()) || '';
-  return [`Allenamento eseguito sui rulli con VeloLab.`, R.route ? `Percorso: ${R.route.meta.name} – ${kmIT(R.tot, 1)} km, ${Math.round(R.climb)} m di dislivello, pendenze al ${R.route.diff}%${R.arrived ? ', arrivato' : ''}.` : '', R.cp ? `CP/FTP usato: ${R.cp} W.` : '', s.inr != null ? `Tempo nel range: ${Math.round(s.inr)}%.` : '', R.int !== 100 ? `Intensità modificata dall'atleta: ${R.int}%.` : '', s.wMin != null ? `W′ minimo: ${Math.round(s.wMin)}%.` : '', note ? 'Note: ' + note : ''].filter(Boolean).join(' ');
+  return [`Allenamento eseguito sui rulli con VeloLab.`, R.route ? `Percorso: ${R.route.meta.name} – ${kmIT(R.tot, 1)} km, ${Math.round(R.climb)} m di dislivello, pendenze al ${R.route.diff}%${R.arrived ? ', arrivato' : ''}.` : '', R.cp ? `CP/FTP usato: ${R.cp} W.` : '', s.inr != null ? `Tempo nel range: ${Math.round(s.inr)}%.` : '', R.int !== 100 ? `Intensità modificata dall'atleta: ${R.int}%.` : '', s.wMin != null ? `W′ minimo: ${Math.round(s.wMin)}%.` : '', note ? 'Note: ' + note : ''].filter(Boolean).join(' ') + `\n\n[velolab-crank:${crankMM()}]`;
 }
 function queue(item) { const L = VL.get('pending', []); const it = item || pendingItem(); if (!L.some(x => x.id === it.id)) L.push(it); VL.set('pending', L.slice(-10)); }
 async function upload(it) {
@@ -1116,12 +1158,12 @@ function renderHome() {
   ${routesCard()}
   ${sel ? `<div class="card"><div class="ct">${esc(sel.name)}</div>${sel.free ? '<div class="sm">Pedala come vuoi: la registrazione si ferma quando premi «Termina».</div>' : previewHTML(sel, cp)}
    <p style="margin:12px 0 0"><button class="btn" id="go" style="width:100%;font-size:17px;padding:14px">▶ Inizia</button></p></div>` : ''}`;
-  renderDevices(); bindRoutes();
+  renderDevices(); bindRoutes(); bindCrankEd();
   v.querySelectorAll('[data-w]').forEach(x => x.onclick = () => { S.sel = x.dataset.w; renderHome(); });
   $('reload').onclick = loadAll;
   if ($('go')) $('go').onclick = () => sel.test ? askWeight(true, () => startRun(sel)) : startRun(sel);
   if ($('kgEdit')) $('kgEdit').onclick = () => askWeight(false);
-  if (sel && !sel.free) drawProfile($('pprof'), sel.test ? testSteps(sel.test, cp) : docToSteps(sel.doc, cp || 250), null, true);
+  if (sel && !sel.free) drawProfile($('pprof'), sel.test ? testSteps(sel.test, cp) : wkSteps(sel, cp), null, true);
 }
 function routesCard() {
   const L = allRoutes(), sel = L.find(x => x.id === RTS.sel);
@@ -1143,6 +1185,7 @@ function routesCard() {
     <p style="margin:12px 0 0"><button class="btn" id="rgo" style="width:100%;font-size:17px;padding:14px">▶ Pedala sul percorso</button></p></div>` : ''}
   </div>`;
 }
+function bindCrankEd() { const b = $('crankEd'); if (b) b.onclick = () => { const v = parseFloat(String(prompt('Lunghezza della pedivella della bici che usi oggi (mm):', mmIT(crankMM())) || '').replace(',', '.')); if (v >= 140 && v <= 200) { CFG.crank = v; saveCfg(); renderHome(); } else if (!isNaN(v)) alert('Valore non valido: di solito è tra 165 e 180 mm.'); }; }
 function bindRoutes() {
   document.querySelectorAll('[data-r]').forEach(x => x.onclick = () => { RTS.sel = RTS.sel === x.dataset.r ? null : x.dataset.r; VL.set('rsel', RTS.sel); renderHome(); });
   document.querySelectorAll('canvas[data-rt]').forEach(cv => { const r = routeById(cv.dataset.rt); if (r) try { RT.drawTrack(cv, prepRoute(r)); } catch (e) { } });
@@ -1174,11 +1217,12 @@ function previewHTML(w, cp) {
      <canvas id="pprof" style="height:90px"></canvas><div class="xs mu" style="margin:6px 0">${st.length} fasi · ${fmt(tot)}</div>
      <table><tr><th>Fase</th><th>Tipo</th><th>Durata</th></tr>${st.map(x => `<tr><td style="text-align:left">${esc(x.label)}</td><td>${TTYPE[x.type] || x.type}</td><td>${x.dur ? fmt(x.dur) : 'libera'}</td></tr>`).join('')}</table>`;
   }
-  const st = docToSteps(w.doc, cp || 250);
+  const st = wkSteps(w, cp);
   if (!st.length) return `<div class="sm mu">L'allenamento non ha step strutturati leggibili.</div>${w.desc ? `<pre class="sm" style="white-space:pre-wrap;font:inherit">${esc(w.desc.slice(0, 600))}</pre>` : ''}`;
   const tot = st.reduce((a, s) => a + s.dur, 0);
-  return `<canvas id="pprof" style="height:110px"></canvas><div class="xs mu" style="margin:6px 0">${st.length} step · ${fmt(tot)}${cp ? '' : ' · CP non disponibile: watt non calcolabili'}</div>
-   <details><summary class="sm" style="color:var(--ac);cursor:pointer">Vedi gli step</summary><table style="margin-top:6px"><tr><th>Step</th><th>Durata</th><th>Target</th></tr>${st.map(s => `<tr><td>${esc(s.label)}</td><td>${s.dur ? fmt(s.dur) : 'libera'}</td><td>${s.free || s.lo == null ? 'libero' : cp ? (s.ramp ? Math.round(s.ramp[0] * cp / 100) + '→' + Math.round(s.ramp[1] * cp / 100) + ' W' : Math.round(s.lo * cp / 100) + '–' + Math.round(s.hi * cp / 100) + ' W') : Math.round(s.lo) + '–' + Math.round(s.hi) + '%'}</td></tr>`).join('')}</table></details>`;
+  const ftpI = w.doc && w.doc.ftp, diff = !w.vwk && ftpI && cp && Math.abs(ftpI - cp) / cp > .03, hasN = st.some(x => x.tgt === 'n'), hasR = st.some(x => x.tgt === 'rpm'), copt = coptOf(w), noF0 = st.some(x => x.nof0), F0 = w.vwk && w.vwk.ref && w.vwk.ref.t0 ? Math.round(w.vwk.ref.t0 / (crankMM() / 1000)) : null;
+  return `${hasN || hasR ? `<div class="banner ok" style="margin:0 0 8px">Questo allenamento ha righe ${hasN ? 'in <b>newton</b> (forza sui pedali)' : ''}${hasN && hasR ? ' e ' : ''}${hasR ? 'in <b>cadenza</b>' : ''}: in quelle righe il rullo resta in pendenza e regoli tu con il cambio.${hasN ? ` Pedivella: <b>${mmIT(crankMM())} mm</b> <button class="btn sec sm" id="crankEd">Cambia</button>` : ''}${F0 ? `<br>La tua forza massima (F0, dall'ultimo test Potenza/Cadenza): <b>${F0} N</b>.` : ''}${noF0 ? '<br>⚠ Manca il test Potenza/Cadenza: le righe in % di forza massima resteranno senza target.' : ''}${copt ? `<br>La tua cadenza ottimale (test): <b>${copt} rpm</b>.` : ''}</div>` : copt ? `<div class="banner ok" style="margin:0 0 8px">La tua cadenza ottimale (test): <b>${copt} rpm</b>.</div>` : ''}${diff ? `<div class="banner" style="margin:0 0 8px">⚠ Su intervals.icu la tua FTP è <b>${Math.round(ftpI)} W</b>, qui il CP usato è <b>${Math.round(cp)} W</b>${CFG.cpMan > 0 ? ' (inserito a mano nelle impostazioni ⚙)' : ''}. Le % dell'allenamento sono calcolate sul CP di qui.</div>` : ''}<canvas id="pprof" style="height:110px"></canvas><div class="xs mu" style="margin:6px 0">${st.length} step · ${fmt(tot)}${cp ? ' · CP ' + Math.round(cp) + ' W' : ' · CP non disponibile: watt non calcolabili'}</div>
+   <details><summary class="sm" style="color:var(--ac);cursor:pointer">Vedi gli step</summary><table style="margin-top:6px"><tr><th>Step</th><th>Durata</th><th>Target</th></tr>${st.map(s => `<tr><td>${esc(s.label)}</td><td>${s.dur ? fmt(s.dur) : 'libera'}</td><td>${s.tgt === 'rpm' ? s.lo + '–' + s.hi + ' rpm' : s.tgt === 'n' ? (s.lo != null ? s.lo + '–' + s.hi + ' N' : '') + (s.pct ? ' (' + s.pct[0] + '–' + s.pct[1] + '% F0)' : '') + (s.cad ? ' a ' + s.cad[0] + (s.cad[1] !== s.cad[0] ? '–' + s.cad[1] : '') + ' rpm' : '') : s.free || s.lo == null ? 'libero' : cp ? (s.ramp ? Math.round(s.ramp[0] * cp / 100) + '→' + Math.round(s.ramp[1] * cp / 100) + ' W' : Math.round(s.lo * cp / 100) + '–' + Math.round(s.hi * cp / 100) + ' W') : Math.round(s.lo) + '–' + Math.round(s.hi) + '%'}</td></tr>`).join('')}</table></details>`;
 }
 function renderDevices() {
   const el = $('devs'); if (!el) return;
@@ -1235,6 +1279,7 @@ function openSheet() {
    <label>Controllo rullo predefinito</label><select id="s-mode"><option value="auto">ERG nei recuperi, pendenza negli step intensi</option><option value="erg">ERG sempre sul target</option><option value="slope">Pendenza fissa</option><option value="none">Nessun controllo</option></select>
    <label>Step intensi da (% del CP) <span class="xs">con «ERG nei recuperi, pendenza negli step intensi»: da questa intensità il rullo passa alla pendenza e regoli tu i watt</span></label><input id="s-auto" type="number" min="70" max="200" step="1" value="${CFG.autoPct || 105}">
    <label>Pendenza per gli step intensi, gli step liberi e la modalità pendenza (%)</label><input id="s-slope" type="number" min="-5" max="15" step="0.5" value="${CFG.slope}">
+   <label>Lunghezza pedivella (mm) <span class="xs">serve per la forza sui pedali (newton). Cambiala se usi un'altra bici</span></label><input id="s-crank" type="text" inputmode="decimal" value="${mmIT(crankMM())}">
    <label>CP impostato a mano (W) <span class="xs">lascia vuoto per usare quello di intervals.icu</span></label><input id="s-cp" type="number" value="${CFG.cpMan || ''}">
    <label>W′ impostato a mano (kJ)</label><input id="s-wp" type="number" step="0.1" value="${CFG.wpMan ? CFG.wpMan / 1000 : ''}">
    <label class="chk"><input type="checkbox" id="s-beep" ${CFG.beep ? 'checked' : ''}> Segnali acustici ai cambi di step</label>
@@ -1257,7 +1302,7 @@ function openSheet() {
   $('s-save').onclick = () => {
     const nid = $('s-id').value.trim(), nkey = $('s-key').value.trim(), ch = nid !== AP.get('id') || nkey !== AP.get('key');
     AP.set('id', nid); AP.set('key', nkey);
-    Object.assign(CFG, { tol: Math.max(1, +$('s-tol').value || 3), mode: $('s-mode').value, autoPct: Math.min(200, Math.max(70, +$('s-auto').value || 105)), slope: +$('s-slope').value || 0, cpMan: +$('s-cp').value || 0, wpMan: (+$('s-wp').value || 0) * 1000, beep: $('s-beep').checked, all: $('s-all').checked, sim: $('s-sim').checked });
+    Object.assign(CFG, { crank: (v => v >= 140 && v <= 200 ? v : crankMM())(parseFloat(String($('s-crank').value).replace(',', '.'))), tol: Math.max(1, +$('s-tol').value || 3), mode: $('s-mode').value, autoPct: Math.min(200, Math.max(70, +$('s-auto').value || 105)), slope: +$('s-slope').value || 0, cpMan: +$('s-cp').value || 0, wpMan: (+$('s-wp').value || 0) * 1000, beep: $('s-beep').checked, all: $('s-all').checked, sim: $('s-sim').checked });
     saveCfg(); $('sheet').classList.remove('on'); if (ch) loadAll(); else renderHome();
   };
 }
@@ -1375,13 +1420,14 @@ function drawProfile(cv, steps, cursor, axes) {
   const T = themeC(); g.fillStyle = T.bg; g.fillRect(0, 0, W, H);
   const durs = steps.map(s => s.dur || 300), tot = durs.reduce((a, b) => a + b, 0); if (!tot) return;
   const ml = axes ? 36 : 0, mb = axes ? 18 : 0, pw = W - ml - 2, ph = H - mb - 4;
-  const top = Math.max(130, ...steps.map(s => s.free ? 150 : (s.hi || 0))) * 1.05;
+  const top = Math.max(130, ...steps.map(s => s.free ? 150 : s.tgt ? 0 : (s.hi || 0))) * 1.05;
   const X = t => ml + t / tot * pw, Y = p => 4 + ph - p / top * ph;
   if (axes) { g.font = '11px system-ui'; g.fillStyle = T.txt; g.textAlign = 'right'; g.textBaseline = 'middle'; for (const p of [50, 100, 150]) if (p < top) { g.strokeStyle = T.grid; g.beginPath(); g.moveTo(ml, Y(p)); g.lineTo(W, Y(p)); g.stroke(); g.fillText(p + '%', ml - 4, Y(p)); } }
   let acc = 0;
   steps.forEach((s, i) => {
     const x0 = X(acc), x1 = X(acc + durs[i]);
     if (s.ttype && HARDT(s.ttype)) { g.fillStyle = '#ef5350'; g.globalAlpha = .85; g.fillRect(x0, Y(Math.min(top, 130)), Math.max(1, x1 - x0 - .5), Y(0) - Y(Math.min(top, 130))); g.globalAlpha = 1; }
+    else if (s.tgt === 'rpm' || s.tgt === 'n') { g.fillStyle = s.tgt === 'n' ? '#b06ad9' : '#3ba7c9'; g.globalAlpha = .9; g.fillRect(x0, Y(70), Math.max(1, x1 - x0 - .5), Y(0) - Y(70)); g.globalAlpha = 1; if (x1 - x0 > 18) { g.fillStyle = '#fff'; g.font = 'bold 10px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(s.tgt === 'n' ? 'N' : 'rpm', (x0 + x1) / 2, Y(35)); } }
     else if (s.free || s.lo == null) { g.fillStyle = T.grid; g.fillRect(x0, Y(150 > top ? top : 150), Math.max(1, x1 - x0 - .5), Y(0) - Y(150 > top ? top : 150)); }
     else if (s.ramp) {
       g.fillStyle = ZC((s.ramp[0] + s.ramp[1]) / 2); g.globalAlpha = .9;
