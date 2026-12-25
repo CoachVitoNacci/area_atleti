@@ -1027,13 +1027,49 @@ function queue(item) { const L = VL.get('pending', []); const it = item || pendi
 async function upload(it) {
   const fd = new FormData(); fd.append('file', new Blob([unb64(it.fit)], { type: 'application/octet-stream' }), it.file);
   const j = await icu('activities?' + new URLSearchParams({ name: it.name, description: it.desc, external_id: 'velolab-' + it.id }), { method: 'POST', body: fd });
-  const aid = j && (j.id || (Array.isArray(j.activities) && j.activities[0] && j.activities[0].id) || (Array.isArray(j) && j[0] && j[0].id));
+  let aid = j && (j.id || (Array.isArray(j.activities) && j.activities[0] && j.activities[0].id) || (Array.isArray(j) && j[0] && j[0].id));
+  if (!aid) aid = await findActivity(it);
   const L = VL.get('sent', []); L.unshift({ name: it.name, when: it.when, aid: aid || null, at: new Date().toISOString() }); VL.set('sent', L.slice(0, 8));
-  if (aid) {
-    const body = { name: it.name, description: it.desc }; if (it.rpe) body.icu_rpe = it.rpe; if (it.feel) body.feel = it.feel;
-    try { await fetch('https://intervals.icu/api/v1/activity/' + encodeURIComponent(aid), { method: 'PUT', headers: Object.assign(authH(), { 'Content-Type': 'application/json' }), body: JSON.stringify(body) }); } catch (e) { }
-  }
+  const fx = { aid: aid || null, ext: 'velolab-' + it.id, when: it.when, name: it.name, desc: it.desc, rpe: it.rpe || null, feel: it.feel || null, tries: 0 };
+  const ok = await fixDesc(fx, 3);
+  if (!ok) { const F = VL.get('fixdesc', []).filter(z => z.ext !== fx.ext); F.push(fx); VL.set('fixdesc', F.slice(-10)); }
+  const L2 = VL.get('sent', []); if (L2[0]) { L2[0].descOk = ok; L2[0].aid = fx.aid; VL.set('sent', L2); }
   return aid || true;
+}
+/* controllo dopo l'invio: l'attività su intervals.icu deve avere nome e descrizione (con i risultati del test) */
+const descMark = d => { const m = String(d || '').match(/\[velolab-result:[^\]]{0,40}/); return m ? m[0] : String(d || '').slice(0, 40); };
+async function findActivity(it) {
+  try {
+    const d = it.when ? new Date(it.when) : new Date(), d0 = new Date(+d - 864e5), d1 = new Date(+d + 2 * 864e5);
+    for (let k = 0; k < 3; k++) {
+      const L = await icu('activities?' + new URLSearchParams({ oldest: iso(d0), newest: iso(d1) }));
+      const a = (L || []).find(x => x.external_id === 'velolab-' + it.id);
+      if (a) return a.id;
+      await new Promise(r => setTimeout(r, 2500));
+    }
+  } catch (e) { }
+  return null;
+}
+async function fixDesc(fx, tries) {
+  for (let k = 0; k < tries; k++) {
+    try {
+      if (!fx.aid) fx.aid = await findActivity({ id: fx.ext.replace(/^velolab-/, ''), when: fx.when });
+      if (!fx.aid) { await new Promise(r => setTimeout(r, 2000)); continue; }
+      const url = 'https://intervals.icu/api/v1/activity/' + encodeURIComponent(fx.aid);
+      const g = await fetch(url, { headers: authH() }); const a = g.ok ? await g.json().catch(() => null) : null;
+      if (a && String(a.description || '').includes(descMark(fx.desc))) return true;
+      const body = { name: fx.name, description: fx.desc }; if (fx.rpe) body.icu_rpe = fx.rpe; if (fx.feel) body.feel = fx.feel;
+      await fetch(url, { method: 'PUT', headers: Object.assign(authH(), { 'Content-Type': 'application/json' }), body: JSON.stringify(body) });
+      await new Promise(r => setTimeout(r, 1500));
+    } catch (e) { await new Promise(r => setTimeout(r, 1500)); }
+  }
+  return false;
+}
+async function fixPendingDesc() {
+  const F = VL.get('fixdesc', []); if (!F.length || !cred().key) return;
+  const keep = [];
+  for (const fx of F) { const ok = await fixDesc(fx, 2); fx.tries = (fx.tries || 0) + 1; if (!ok && fx.tries < 20) keep.push(fx); if (ok) { const L = VL.get('sent', []); L.forEach(z => { if (z.aid === fx.aid || z.name === fx.name && z.when === fx.when) z.descOk = true; }); VL.set('sent', L); } }
+  VL.set('fixdesc', keep); renderPending();
 }
 async function sendNow() {
   const it = pendingItem(); $('esend').disabled = true; $('emsg').textContent = 'Invio a intervals.icu…';
@@ -1045,7 +1081,7 @@ async function syncPending() {
   for (const it of L) { try { await upload(it); VL.set('pending', VL.get('pending', []).filter(x => x.id !== it.id)); } catch (e) { break; } }
   renderPending();
 }
-function renderPending() { const el = $('pend'); if (!el) return; const L = VL.get('pending', []), Sx = VL.get('sent', []); el.innerHTML = (Sx.length ? `<div class="banner ok">✓ Ultimo invio a intervals.icu: <b>${esc(Sx[0].name)}</b> il ${new Date(Sx[0].at).toLocaleString('it-IT', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}${Sx[0].aid ? ` · <a href="https://intervals.icu/activities/${encodeURIComponent(Sx[0].aid)}" target="_blank" rel="noopener">apri</a>` : ''}</div>` : '') + (L.length ? `<div class="banner">⏳ ${L.length} ${L.length === 1 ? 'allenamento non ancora inviato' : 'allenamenti non ancora inviati'} a intervals.icu. <button class="btn sm" id="retryp">Invia ora</button></div>` : ''); if (L.length) $('retryp').onclick = syncPending; }
+function renderPending() { const el = $('pend'); if (!el) return; const L = VL.get('pending', []), Sx = VL.get('sent', []); const FX = VL.get('fixdesc', []); el.innerHTML = (FX.length ? `<div class="banner">⚠ L'invio è arrivato a intervals.icu ma ${FX.length === 1 ? 'la descrizione' : FX.length + ' descrizioni'} (con i risultati) non ${FX.length === 1 ? 'è stata salvata' : 'sono state salvate'}. Riprovo da solo a ogni apertura. <button class="btn sm" id="retryfx">Riprova ora</button></div>` : '') + (Sx.length ? `<div class="banner ok">✓ Ultimo invio a intervals.icu: <b>${esc(Sx[0].name)}</b> il ${new Date(Sx[0].at).toLocaleString('it-IT', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}${Sx[0].aid ? ` · <a href="https://intervals.icu/activities/${encodeURIComponent(Sx[0].aid)}" target="_blank" rel="noopener">apri</a>` : ''}</div>` : '') + (L.length ? `<div class="banner">⏳ ${L.length} ${L.length === 1 ? 'allenamento non ancora inviato' : 'allenamenti non ancora inviati'} a intervals.icu. <button class="btn sm" id="retryp">Invia ora</button></div>` : ''); if (L.length) $('retryp').onclick = syncPending; if (FX.length) $('retryfx').onclick = () => { $('retryfx').disabled = true; $('retryfx').textContent = 'Riprovo…'; fixPendingDesc(); }; }
 function goHome() { $('endv').style.display = 'none'; $('runv').style.display = 'none'; $('homev').style.display = 'block'; renderHome(); }
 
 /* ================= pagina iniziale ================= */
@@ -1359,5 +1395,5 @@ function drawProfile(cv, steps, cursor, axes) {
   if (cursor != null) { g.fillStyle = T.title; g.fillRect(X(Math.min(cursor, tot)) - 1, 0, 2, H - mb); }
 }
 
-renderHome(); loadAll(); loadCatalog();
+renderHome(); loadAll(); loadCatalog(); setTimeout(fixPendingDesc, 4000);
 </script></body></html>
